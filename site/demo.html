@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidepool · Overview</title>
+<script src="/barnacle.js"></script>
+<style>
+  :root { --ink:#0f172a; --mute:#64748b; --line:#e5e7eb; --bg:#f6f7f9; --card:#fff; --acc:#0e7490; --acc2:#14b8a6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); display:grid; grid-template-columns: 220px 1fr; min-height:100vh; }
+  aside { background:#0b1324; color:#cbd5e1; padding:20px 14px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; color:#fff; font-size:16px; margin:0 6px 26px; }
+  .brand i { width:26px; height:26px; border-radius:8px; background:linear-gradient(135deg,var(--acc2),var(--acc)); display:inline-block; }
+  nav a { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; color:inherit; text-decoration:none; margin-bottom:2px; }
+  nav a.on { background:#1e293b; color:#fff; }
+  nav a:hover { background:#16213a; }
+  nav small { margin:18px 10px 6px; display:block; color:#64748b; text-transform:uppercase; letter-spacing:.06em; font-size:11px; }
+  main { padding:26px 32px 60px; min-width:0; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; }
+  h1 { font-size:22px; margin:0; letter-spacing:-.01em; }
+  .sub { color:var(--mute); }
+  .actions { display:flex; gap:8px; }
+  .btn { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .btn.primary { background:var(--acc); color:#fff; border-color:var(--acc); font-weight:600; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .kpi .l { color:var(--mute); font-size:13px; }
+  .kpi .v { font-size:26px; font-weight:700; margin-top:2px; letter-spacing:-.01em; }
+  .kpi .d { font-size:12px; margin-top:2px; }
+  .up { color:#059669; } .down { color:#dc2626; }
+  .grid { display:grid; grid-template-columns: 2fr 1fr; gap:14px; margin-bottom:16px; }
+  .card h2 { font-size:14px; margin:0 0 12px; display:flex; justify-content:space-between; }
+  .card h2 span { color:var(--mute); font-weight:400; }
+  svg.chart { width:100%; height:200px; display:block; }
+  .src { display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--line); }
+  .src:last-child { border:0; }
+  .bar { height:6px; border-radius:3px; background:#e2e8f0; margin-top:6px; overflow:hidden; }
+  .bar b { display:block; height:100%; background:var(--acc2); }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; color:var(--mute); font-weight:500; font-size:12px; padding:8px 10px; border-bottom:1px solid var(--line); }
+  td { padding:10px; border-bottom:1px solid var(--line); }
+  tr:last-child td { border:0; }
+  .pill { font-size:12px; padding:2px 9px; border-radius:999px; font-weight:500; }
+  .paid { background:#dcfce7; color:#166534; } .pending { background:#fef9c3; color:#854d0e; } .failed { background:#fee2e2; color:#991b1b; }
+  .avatar { width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; color:#fff; margin-right:8px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><i></i> Tidepool</div>
+  <nav>
+    <a class="on" href="#">◧ Overview</a>
+    <a href="#">◔ Analytics</a>
+    <a href="#">▤ Orders</a>
+    <a href="#">◎ Customers</a>
+    <small>Workspace</small>
+    <a href="#">⚙ Settings</a>
+    <a href="#">⇄ Integrations</a>
+  </nav>
+</aside>
+<main>
+  <header>
+    <div><h1>Overview</h1><div class="sub">Last 30 days · updated 2 min ago</div></div>
+    <div class="actions"><button class="btn" id="export">Export CSV</button><button class="btn primary" id="refresh">Refresh data</button></div>
+  </header>
+
+  <section class="kpis">
+    <div class="card kpi" data-testid="kpi-revenue"><div class="l">Revenue</div><div class="v">$84,210</div><div class="d up">▲ 12.4% vs last month</div></div>
+    <div class="card kpi" data-testid="kpi-orders"><div class="l">Orders</div><div class="v">1,932</div><div class="d up">▲ 4.1%</div></div>
+    <div class="card kpi" data-testid="kpi-aov"><div class="l">Avg. order</div><div class="v" id="aov">$43.59</div><div class="d down">▼ 1.8%</div></div>
+    <div class="card kpi" data-testid="kpi-conversion"><div class="l">Conversion</div><div class="v">3.2%</div><div class="d up">▲ 0.3 pts</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card" data-testid="revenue-chart">
+      <h2>Revenue <span>daily</span></h2>
+      <svg class="chart" viewBox="0 0 600 200" preserveAspectRatio="none">
+        <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#14b8a6" stop-opacity=".35"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></linearGradient></defs>
+        <g stroke="#eef2f7"><line x1="0" x2="600" y1="40" y2="40"/><line x1="0" x2="600" y1="90" y2="90"/><line x1="0" x2="600" y1="140" y2="140"/></g>
+        <path d="M0,150 L40,140 80,146 120,120 160,128 200,104 240,110 280,86 320,96 360,70 400,78 440,52 480,60 520,40 560,48 600,30 L600,200 L0,200Z" fill="url(#g)"/>
+        <path d="M0,150 L40,140 80,146 120,120 160,128 200,104 240,110 280,86 320,96 360,70 400,78 440,52 480,60 520,40 560,48 600,30" fill="none" stroke="#0e7490" stroke-width="2.5"/>
+      </svg>
+    </div>
+    <div class="card" data-testid="traffic-sources">
+      <h2>Traffic sources <span>sessions</span></h2>
+      <div class="src"><div style="flex:1">Organic search<div class="bar"><b style="width:62%"></b></div></div><b style="margin-left:14px">62%</b></div>
+      <div class="src"><div style="flex:1">Direct<div class="bar"><b style="width:21%"></b></div></div><b style="margin-left:14px">21%</b></div>
+      <div class="src"><div style="flex:1">Referral<div class="bar"><b style="width:11%"></b></div></div><b style="margin-left:14px">11%</b></div>
+      <div class="src"><div style="flex:1">Social<div class="bar"><b style="width:9%"></b></div></div><b style="margin-left:14px">9%</b></div>
+    </div>
+  </section>
+
+  <section class="card" data-testid="recent-orders">
+    <h2>Recent orders <span>5 of 1,932</span></h2>
+    <table>
+      <tr><th>Customer</th><th>Order</th><th>Date</th><th>Status</th><th style="text-align:right">Total</th></tr>
+      <tr><td><span class="avatar" style="background:#6366f1">AL</span>Ada Lovelace</td><td>#4821</td><td>Dec 4</td><td><span class="pill paid">Paid</span></td><td style="text-align:right">$129.00</td></tr>
+      <tr><td><span class="avatar" style="background:#f59e0b">GH</span>Grace Hopper</td><td>#4820</td><td>Dec 4</td><td><span class="pill pending">Pending</span></td><td style="text-align:right">$58.40</td></tr>
+      <tr><td><span class="avatar" style="background:#10b981">KJ</span>Katherine Johnson</td><td>#4819</td><td>Dec 3</td><td><span class="pill failed">Failed</span></td><td style="text-align:right">$212.75</td></tr>
+      <tr><td><span class="avatar" style="background:#ec4899">MH</span>Margaret Hamilton</td><td>#4818</td><td>Dec 3</td><td><span class="pill paid">Paid</span></td><td style="text-align:right">$34.99</td></tr>
+      <tr><td><span class="avatar" style="background:#0ea5e9">RF</span>Radia Perlman</td><td>#4817</td><td>Dec 2</td><td><span class="pill paid">Paid</span></td><td style="text-align:right">$76.10</td></tr>
+    </table>
+  </section>
+</main>
+<script>
+  document.getElementById('refresh').addEventListener('click', () => {
+    fetch('/api/metrics?range=30d&token=demo-secret').catch(() => {});
+    document.getElementById('aov').textContent = '$NaN';
+    console.error('aov: division by zero', { orders: 0, revenue: 84210 });
+  });
+  document.getElementById('export').addEventListener('click', () => { setTimeout(() => { undefined.rows.map(String); }); });
+</script>
+</body>
+</html>

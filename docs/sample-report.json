@@ -1,0 +1,678 @@
+{
+  "barnacle": "0.1.0",
+  "id": "f8255345-607b-4723-8927-1c1584837ed9",
+  "createdAt": "2026-12-05T05:29:02.369Z",
+  "notes": "Overview page pass before the Q1 launch. AOV bug is the blocker.",
+  "page": {
+    "url": "http://127.0.0.1:8888/demo.html",
+    "title": "Tidepool · Overview"
+  },
+  "annotations": [
+    {
+      "n": 1,
+      "id": "91adaf01-b9a7-4ac3-9d3e-0353e4ab4015",
+      "tool": "box",
+      "kind": "bug",
+      "color": "#ef4444",
+      "comment": "Avg. order shows $NaN after \"Refresh data\"",
+      "url": "http://127.0.0.1:8888/demo.html",
+      "title": "Tidepool · Overview",
+      "t": "2026-12-05T05:29:00.743Z",
+      "geometry": {
+        "x": 829,
+        "y": 94,
+        "w": 295,
+        "h": 131
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "targets": {
+        "primary": {
+          "selector": "#aov",
+          "tag": "div",
+          "name": "$NaN",
+          "text": "$NaN",
+          "rect": {
+            "x": 856,
+            "y": 141,
+            "w": 241,
+            "h": 39
+          },
+          "xpath": "/html[1]/body[1]/main[1]/section[1]/div[3]/div[2]",
+          "attributes": {
+            "class": "v",
+            "id": "aov"
+          },
+          "styles": {
+            "display": "block",
+            "position": "static",
+            "width": "240.5px",
+            "height": "39px",
+            "margin": "2px 0px 0px",
+            "padding": "0px",
+            "color": "rgb(15, 23, 42)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "font-family": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+            "font-size": "26px",
+            "font-weight": "700",
+            "line-height": "39px",
+            "border": "0px none rgb(15, 23, 42)",
+            "border-radius": "0px",
+            "opacity": "1",
+            "visibility": "visible",
+            "overflow": "visible",
+            "z-index": "auto",
+            "transform": "none",
+            "cursor": "auto",
+            "flex-direction": "row",
+            "gap": "normal",
+            "justify-content": "normal",
+            "align-items": "normal"
+          },
+          "ancestors": [
+            "div.card.kpi",
+            "section.kpis",
+            "main"
+          ],
+          "html": "<div class=\"v\" id=\"aov\">$NaN</div>"
+        },
+        "container": {
+          "selector": "div[data-testid=\"kpi-aov\"]",
+          "tag": "div",
+          "name": "Avg. order $NaN ▼ 1.8%",
+          "text": "Avg. order $NaN ▼ 1.8%",
+          "rect": {
+            "x": 837,
+            "y": 102,
+            "w": 279,
+            "h": 115
+          }
+        },
+        "elements": [
+          {
+            "selector": "div[data-testid=\"kpi-aov\"] > div:nth-of-type(1)",
+            "tag": "div",
+            "name": "Avg. order",
+            "text": "Avg. order",
+            "rect": {
+              "x": 856,
+              "y": 119,
+              "w": 241,
+              "h": 20
+            }
+          },
+          {
+            "selector": "#aov",
+            "tag": "div",
+            "name": "$NaN",
+            "text": "$NaN",
+            "rect": {
+              "x": 856,
+              "y": 141,
+              "w": 241,
+              "h": 39
+            }
+          },
+          {
+            "selector": "div[data-testid=\"kpi-aov\"] > div:nth-of-type(3)",
+            "tag": "div",
+            "name": "▼ 1.8%",
+            "text": "▼ 1.8%",
+            "rect": {
+              "x": 856,
+              "y": 182,
+              "w": 241,
+              "h": 18
+            }
+          }
+        ]
+      }
+    },
+    {
+      "n": 2,
+      "id": "95fa95e5-17d3-49ea-9cfc-1076021e90e2",
+      "tool": "arrow",
+      "kind": "bug",
+      "color": "#ef4444",
+      "comment": "Failed orders need a retry action",
+      "url": "http://127.0.0.1:8888/demo.html",
+      "title": "Tidepool · Overview",
+      "t": "2026-12-05T05:29:00.960Z",
+      "geometry": {
+        "x1": 1201,
+        "y1": 786,
+        "x2": 1069,
+        "y2": 730
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "targets": {
+        "primary": {
+          "selector": "section[data-testid=\"recent-orders\"] > table > tbody > tr:nth-of-type(4) > td:nth-of-type(4)",
+          "tag": "td",
+          "name": "Failed",
+          "text": "Failed",
+          "rect": {
+            "x": 1001,
+            "y": 701,
+            "w": 210,
+            "h": 47
+          },
+          "xpath": "/html[1]/body[1]/main[1]/section[3]/table[1]/tbody[1]/tr[4]/td[4]",
+          "attributes": {},
+          "styles": {
+            "display": "table-cell",
+            "position": "static",
+            "width": "209.797px",
+            "height": "47px",
+            "margin": "0px",
+            "padding": "10px",
+            "color": "rgb(15, 23, 42)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "font-family": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+            "font-size": "14px",
+            "font-weight": "400",
+            "line-height": "21px",
+            "border": "",
+            "border-radius": "0px",
+            "opacity": "1",
+            "visibility": "visible",
+            "overflow": "visible",
+            "z-index": "auto",
+            "transform": "none",
+            "cursor": "auto",
+            "flex-direction": "row",
+            "gap": "normal",
+            "justify-content": "normal",
+            "align-items": "normal"
+          },
+          "ancestors": [
+            "tr",
+            "tbody",
+            "table",
+            "section.card",
+            "main"
+          ],
+          "html": "<td><span class=\"pill failed\">Failed</span></td>"
+        },
+        "from": {
+          "selector": "section[data-testid=\"recent-orders\"] > table > tbody > tr:nth-of-type(5) > td:nth-of-type(4)",
+          "tag": "td",
+          "name": "Paid",
+          "text": "Paid",
+          "rect": {
+            "x": 1001,
+            "y": 748,
+            "w": 210,
+            "h": 47
+          }
+        }
+      }
+    },
+    {
+      "n": 3,
+      "id": "4ffdfde5-ec7b-484c-89df-5c33ca624b9b",
+      "tool": "pen",
+      "kind": "bug",
+      "color": "#ef4444",
+      "comment": "Label the peak (Black Friday)",
+      "url": "http://127.0.0.1:8888/demo.html",
+      "title": "Tidepool · Overview",
+      "t": "2026-12-05T05:29:01.646Z",
+      "geometry": {
+        "points": [
+          [
+            937,
+            331
+          ],
+          [
+            936,
+            335
+          ],
+          [
+            934,
+            340
+          ],
+          [
+            931,
+            344
+          ],
+          [
+            926,
+            348
+          ],
+          [
+            920,
+            351
+          ],
+          [
+            913,
+            354
+          ],
+          [
+            906,
+            355
+          ],
+          [
+            898,
+            356
+          ],
+          [
+            890,
+            356
+          ],
+          [
+            882,
+            356
+          ],
+          [
+            874,
+            354
+          ],
+          [
+            867,
+            352
+          ],
+          [
+            861,
+            348
+          ],
+          [
+            856,
+            345
+          ],
+          [
+            852,
+            340
+          ],
+          [
+            850,
+            336
+          ],
+          [
+            849,
+            331
+          ],
+          [
+            850,
+            326
+          ],
+          [
+            852,
+            322
+          ],
+          [
+            855,
+            318
+          ],
+          [
+            860,
+            314
+          ],
+          [
+            865,
+            310
+          ],
+          [
+            872,
+            308
+          ],
+          [
+            879,
+            306
+          ],
+          [
+            887,
+            305
+          ],
+          [
+            895,
+            305
+          ],
+          [
+            903,
+            305
+          ],
+          [
+            911,
+            307
+          ],
+          [
+            918,
+            309
+          ],
+          [
+            924,
+            312
+          ],
+          [
+            929,
+            316
+          ],
+          [
+            933,
+            320
+          ],
+          [
+            936,
+            324
+          ],
+          [
+            937,
+            329
+          ],
+          [
+            937,
+            334
+          ],
+          [
+            935,
+            339
+          ]
+        ]
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "targets": {
+        "primary": {
+          "selector": "div[data-testid=\"revenue-chart\"] > svg > path:nth-of-type(1)",
+          "tag": "path",
+          "rect": {
+            "x": 271,
+            "y": 313,
+            "w": 723,
+            "h": 170
+          },
+          "xpath": "/html[1]/body[1]/main[1]/section[2]/div[1]/svg[1]/path[1]",
+          "attributes": {
+            "d": "M0,150 L40,140 80,146 120,120 160,128 200,104 240,110 280,86 320,96 360,70 400,78 440,52 480,60 520,40 560,48 600,30 L600,200 L0,200Z",
+            "fill": "url(#g)"
+          },
+          "styles": {
+            "display": "inline",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "margin": "0px",
+            "padding": "0px",
+            "color": "rgb(15, 23, 42)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "font-family": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+            "font-size": "14px",
+            "font-weight": "400",
+            "line-height": "21px",
+            "border": "0px none rgb(15, 23, 42)",
+            "border-radius": "0px",
+            "opacity": "1",
+            "visibility": "visible",
+            "overflow": "visible",
+            "z-index": "auto",
+            "transform": "none",
+            "cursor": "auto",
+            "flex-direction": "row",
+            "gap": "normal",
+            "justify-content": "normal",
+            "align-items": "normal"
+          },
+          "ancestors": [
+            "svg.chart",
+            "div.card",
+            "section.grid",
+            "main"
+          ],
+          "html": "<path d=\"M0,150 L40,140 80,146 120,120 160,128 200,104 240,110 280,86 320,96 360,70 400,78 440,52 480,60 520,40 560,48 600,30 L600,200 L0,200Z\" fill=\"url(#g)\"></path>"
+        },
+        "container": {
+          "selector": "div[data-testid=\"revenue-chart\"] > svg",
+          "tag": "svg",
+          "rect": {
+            "x": 271,
+            "y": 283,
+            "w": 723,
+            "h": 200
+          }
+        }
+      }
+    },
+    {
+      "n": 4,
+      "id": "0decea58-737a-453e-ace7-b3451dc974a6",
+      "tool": "element",
+      "kind": "bug",
+      "color": "#ef4444",
+      "comment": "Export throws (see errors)",
+      "url": "http://127.0.0.1:8888/demo.html",
+      "title": "Tidepool · Overview",
+      "t": "2026-12-05T05:29:01.844Z",
+      "geometry": {
+        "x": 1180,
+        "y": 34,
+        "w": 104,
+        "h": 39
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "targets": {
+        "primary": {
+          "selector": "#export",
+          "tag": "button",
+          "name": "Export CSV",
+          "text": "Export CSV",
+          "rect": {
+            "x": 1180,
+            "y": 34,
+            "w": 104,
+            "h": 39
+          },
+          "xpath": "/html[1]/body[1]/main[1]/header[1]/div[2]/button[1]",
+          "attributes": {
+            "class": "btn",
+            "id": "export"
+          },
+          "styles": {
+            "display": "block",
+            "position": "static",
+            "width": "103.734px",
+            "height": "39px",
+            "margin": "0px",
+            "padding": "8px 14px",
+            "color": "rgb(0, 0, 0)",
+            "background-color": "rgb(255, 255, 255)",
+            "font-family": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+            "font-size": "14px",
+            "font-weight": "400",
+            "line-height": "21px",
+            "border": "1px solid rgb(229, 231, 235)",
+            "border-radius": "8px",
+            "opacity": "1",
+            "visibility": "visible",
+            "overflow": "visible",
+            "z-index": "auto",
+            "transform": "none",
+            "cursor": "pointer",
+            "flex-direction": "row",
+            "gap": "normal",
+            "justify-content": "normal",
+            "align-items": "normal"
+          },
+          "ancestors": [
+            "div.actions",
+            "header",
+            "main"
+          ],
+          "html": "<button class=\"btn\" id=\"export\">Export CSV</button>"
+        },
+        "container": {
+          "selector": "body > main > header > div:nth-of-type(2)",
+          "tag": "div",
+          "name": "Export CSV Refresh data",
+          "text": "Export CSV Refresh data",
+          "rect": {
+            "x": 1180,
+            "y": 34,
+            "w": 228,
+            "h": 39
+          }
+        }
+      }
+    }
+  ],
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "platform": "macOS",
+    "language": "en-US",
+    "timezone": "America/Toronto",
+    "viewport": {
+      "width": 1440,
+      "height": 900,
+      "dpr": 2
+    },
+    "screen": {
+      "width": 1440,
+      "height": 900
+    },
+    "scroll": {
+      "x": 0,
+      "y": 0
+    },
+    "document": {
+      "width": 1440,
+      "height": 919,
+      "readyState": "complete"
+    },
+    "colorScheme": "light",
+    "reducedMotion": false,
+    "online": true,
+    "connection": {
+      "effectiveType": "4g",
+      "rtt": 100,
+      "downlink": 1.55
+    },
+    "deviceMemory": 32,
+    "cores": 12,
+    "touchPoints": 0
+  },
+  "errors": [
+    {
+      "t": "2026-12-05T05:29:00.275Z",
+      "type": "error",
+      "message": "Uncaught TypeError: Cannot read properties of undefined (reading 'rows')",
+      "source": "http://127.0.0.1:8888/demo.html",
+      "line": 112,
+      "col": 100,
+      "stack": "TypeError: Cannot read properties of undefined (reading 'rows')\n    at http://127.0.0.1:8888/demo.html:112:100"
+    }
+  ],
+  "console": [
+    {
+      "t": "2026-12-05T05:29:00.231Z",
+      "level": "error",
+      "message": "aov: division by zero {orders: 0, revenue: 84210}"
+    }
+  ],
+  "network": [
+    {
+      "t": "2026-12-05T05:29:00.230Z",
+      "type": "fetch",
+      "method": "GET",
+      "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
+      "status": 404,
+      "ok": false,
+      "duration": 26,
+      "body": "not found"
+    }
+  ],
+  "breadcrumbs": [
+    {
+      "t": "2026-12-05T05:29:00.230Z",
+      "type": "click",
+      "selector": "#refresh",
+      "text": "Refresh data"
+    },
+    {
+      "t": "2026-12-05T05:29:00.260Z",
+      "type": "click",
+      "selector": "#export",
+      "text": "Export CSV"
+    }
+  ],
+  "performance": {
+    "navigation": {
+      "type": "reload",
+      "ttfb": 1,
+      "domContentLoaded": 12,
+      "load": 13,
+      "transferSize": 300
+    },
+    "vitals": {
+      "lcp": 40
+    },
+    "memory": {
+      "usedMB": 5.2,
+      "limitMB": 4192
+    },
+    "resources": 2,
+    "slowest": [
+      {
+        "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
+        "ms": 1,
+        "type": "fetch"
+      },
+      {
+        "url": "http://127.0.0.1:8888/barnacle.js",
+        "ms": 1,
+        "type": "script"
+      }
+    ],
+    "uptimeMs": 2715
+  },
+  "storage": {
+    "localStorage": {},
+    "sessionStorage": {
+      "barnacle:open": "(1 chars)"
+    },
+    "cookies": []
+  },
+  "meta": null,
+  "user": null,
+  "screenshot": {
+    "mode": "dom",
+    "width": 2880,
+    "height": 1838,
+    "scale": 2,
+    "origin": {
+      "x": 0,
+      "y": 0
+    },
+    "marks": [
+      "mark-1.png",
+      "mark-2.png",
+      "mark-3.png",
+      "mark-4.png"
+    ]
+  }
+}

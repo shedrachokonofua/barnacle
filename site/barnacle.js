@@ -452,9 +452,10 @@ svg.shapes{position:absolute;left:0;top:0;overflow:visible;width:1px;height:1px}
 .bar.v .grip{width:auto;height:16px}
 .bar.v .grip svg{transform:rotate(90deg)}
 .bar.v .t{display:none}
+.bar.v .cnt{font-size:10px;line-height:14px;padding:0 5px}
 .bar.v .primary{padding:0!important;min-height:32px}
 .bar.snap{outline:2px solid #3b82f6;outline-offset:2px}
-.cnt{font:600 11px/16px ui-sans-serif;background:#374151;border-radius:8px;padding:0 6px}
+.cnt{font:600 11px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;background:#374151;border-radius:8px;padding:0 6px}
 .primary{background:#2563eb!important;color:#fff!important;padding:0 12px!important;font-weight:600}
 .primary:hover{background:#1d4ed8!important}
 .primary[disabled]{opacity:.5;cursor:default}
@@ -479,7 +480,7 @@ textarea:focus{border-color:#3b82f6}
 .panel footer{padding:10px 14px;border-top:1px solid #1f2937}
 .item{display:flex;gap:10px;padding:8px;border-radius:8px;cursor:pointer;margin:0 -8px}
 .item:hover{background:#1f2937}
-.item .n{flex:none;width:20px;height:20px;border-radius:50%;color:#fff;font:600 11px/20px ui-sans-serif;text-align:center}
+.item .n{flex:none;width:20px;height:20px;border-radius:50%;color:#fff;font:600 11px/20px ui-sans-serif,system-ui,-apple-system,sans-serif;text-align:center}
 .item .c{flex:1;min-width:0}
 .item .k{font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em}
 .item .m{white-space:pre-wrap;word-break:break-word}
@@ -509,7 +510,9 @@ textarea:focus{border-color:#3b82f6}
     host = document.createElement('barnacle-feedback');
     host.setAttribute('style', 'all:initial;position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;display:block');
     const root = host.attachShadow({ mode: 'open' });
-    root.append(h('style', {}, CSS_TEXT));
+    // Constructable stylesheets aren't subject to CSP style-src, so the toolbar works on strict pages.
+    try { const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS_TEXT); root.adoptedStyleSheets = [sheet]; }
+    catch { root.append(h('style', {}, CSS_TEXT)); }
     ui.root = root;
     ui.layer = h('div', { class: 'layer' });
     ui.capture = h('div', { class: 'capture' });
@@ -806,7 +809,8 @@ textarea:focus{border-color:#3b82f6}
         h('div', { class: 'm' }, a.comment || h('i', { style: { color: '#6b7280' } }, 'No comment')),
         h('div', { class: 'tgt' }, targetLine(a)),
         a.url !== here ? h('div', { class: 'other' }, '↗ ' + a.url.replace(location.origin, '')) : null)));
-    const counts = `${buf.errors.length} errors · ${buf.console.filter((x) => x.level === 'error' || x.level === 'warn').length} warnings · ${buf.network.filter((n) => n.ok === false || n.error).length} failed requests captured`;
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const counts = `Captured ${plural(buf.errors.length, 'error')} · ${plural(buf.console.filter((x) => x.level === 'error' || x.level === 'warn').length, 'warning')} · ${plural(buf.network.filter((n) => n.ok === false || n.error).length, 'failed request')}`;
     return h('div', { class: 'ui panel' },
       h('header', {}, h('span', {}, `Feedback · ${S.annotations.length}`), h('button', { class: 'ib', title: 'Close panel', onclick: () => { S.panel = false; render(); }, html: icon('close') })),
       h('div', { class: 'body' },
