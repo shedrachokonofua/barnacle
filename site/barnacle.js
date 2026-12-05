@@ -9,13 +9,13 @@
   'use strict';
   if (window.Barnacle && window.Barnacle.version) return;
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   const SCHEMA = 1;
   const script = document.currentScript;
   const scriptURL = script && script.src ? new URL(script.src, location.href) : null;
   const BASE = scriptURL ? scriptURL.href.replace(/[^/]*([?#].*)?$/, '') : '';
   const ds = (script && script.dataset) || {};
-  const nativeFetch = window.fetch ? window.fetch.bind(window) : null;
+  const nativeFetch = window.fetch.bind(window);
   const KEY = { draft: 'barnacle:draft:1', bar: 'barnacle:bar', open: 'barnacle:open' };
 
   // ---------------------------------------------------------------- config
@@ -36,10 +36,13 @@
     meta: null,                // object or () => object, copied into report.meta
     user: null,                // object or () => object, copied into report.user
     onSend: null,              // (report, results) => void, after every send attempt
+    turmericUrl: null,         // base URL of your turmeric app; adds report.turmeric.url (replay link)
+    context: null,             // object or () => object, copied (size-capped) into report.context
   };
   if (ds.hotkey) cfg.hotkey = ds.hotkey;
   if (ds.screenshot) cfg.screenshot = ds.screenshot;
   if (ds.launcher === 'false') cfg.launcher = false;
+  if (ds.turmericUrl) cfg.turmericUrl = ds.turmericUrl;
   const attrDests = [];
   if (ds.pop) attrDests.push({ type: 'pop', url: ds.pop });
   if (ds.webhook) attrDests.push({ type: 'webhook', url: ds.webhook });
@@ -51,13 +54,20 @@
   function configure(opts) {
     Object.assign(cfg, opts || {});
     if (!(cfg.redactParams instanceof RegExp)) cfg.redactParams = new RegExp(String(cfg.redactParams || '(?!)'), 'i');
+    else if (cfg.redactParams.global || cfg.redactParams.sticky) cfg.redactParams = new RegExp(cfg.redactParams.source, cfg.redactParams.flags.replace(/[gy]/g, '')); // .test() on these is stateful
   }
 
   // ---------------------------------------------------------------- utils
   const now = () => new Date().toISOString();
   const trunc = (s, n) => (s == null ? s : (s = String(s)).length > n ? s.slice(0, n) + `… [+${s.length - n}]` : s);
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+  const uid = () => crypto.randomUUID();
   const push = (arr, item) => { arr.push(item); if (arr.length > cfg.maxEntries) arr.shift(); };
+  // Like push, but an entry identical to the previous one only bumps its count (a loop logging one line is one entry).
+  const pushRepeat = (arr, item, same) => {
+    const last = arr[arr.length - 1];
+    if (last && same(last, item)) { last.count = (last.count || 1) + 1; last.lastTime = item.time; } else push(arr, item);
+  };
+  const occurrences = (list) => list.reduce((n, x) => n + (x.count || 1), 0);
   const val = (v) => (typeof v === 'function' ? v() : v);
   const errText = (e) => String(e && e.message ? e.message : e);
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -73,6 +83,18 @@
     } catch { return trunc(String(u), 500); }
   }
 
+  // W3C traceparent ("00-<32 hex trace id>-<16 hex span id>-<flags>"), as set by tracing SDKs like turmeric's.
+  const TRACEPARENT = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/;
+  const traceId = (v) => { const m = TRACEPARENT.exec(String(v).trim()); return m ? m[1] : undefined; };
+  // Trace id from fetch headers in any init form: Headers, [[k, v]] or a plain object. No work when there are none.
+  function traceOf(h) {
+    if (!h) return undefined;
+    if (h instanceof Headers) return traceId(h.get('traceparent'));
+    if (Array.isArray(h)) { const p = h.find((x) => x && String(x[0]).toLowerCase() === 'traceparent'); return p && traceId(p[1]); }
+    for (const k in h) if (k.length === 11 && k.toLowerCase() === 'traceparent') return traceId(h[k]);
+    return undefined;
+  }
+
   // Safe, bounded serialization of console arguments.
   function fmt(v, d = 0, seen = new WeakSet(), budget = { n: 300 }) {
     if (--budget.n < 0) return '…';
@@ -81,7 +103,7 @@
     if (t === 'string') return trunc(v, 2000);
     if (t === 'function') return `ƒ ${v.name || 'anonymous'}()`;
     if (v instanceof Error) return `${v.name}: ${v.message}${v.stack ? '\n' + trunc(v.stack, 1500) : ''}`;
-    if (typeof Element !== 'undefined' && v instanceof Element) return `<${cssPath(v)}>`;
+    if (v instanceof Element) return `<${cssPath(v)}>`;
     if (seen.has(v)) return '[Circular]';
     if (d > 2) return Array.isArray(v) ? `[Array(${v.length})]` : '[Object]';
     seen.add(v);
@@ -96,58 +118,68 @@
   // ---------------------------------------------------------------- instrumentation (runs at load)
   const buf = { console: [], errors: [], network: [], breadcrumbs: [], vitals: {} };
   let host = null; // our shadow host, created by mount()
-  const isOurs = (e) => host && e.composedPath && e.composedPath().includes(host);
+  const isOurs = (e) => host && e.composedPath().includes(host);
 
   ['log', 'info', 'warn', 'error', 'debug'].forEach((level) => {
     const orig = console[level];
-    if (typeof orig !== 'function') return;
     let inside = false;
     console[level] = function (...args) {
       if (cfg.captureConsole && !inside) {
         inside = true;
-        try { push(buf.console, { time: now(), level, message: trunc(args.map((a) => fmt(a)).join(' '), 4000) }); } catch {}
+        try { pushRepeat(buf.console, { time: now(), level, message: trunc(args.map((a) => fmt(a)).join(' '), 4000) }, (a, b) => a.level === b.level && a.message === b.message); } catch {}
         inside = false;
       }
       return orig.apply(this, args);
     };
   });
 
+  const sameError = (a, b) => a.type === b.type && a.message === b.message && a.url === b.url && a.source === b.source && a.line === b.line && a.column === b.column && a.blocked === b.blocked;
+  const pushError = (item) => pushRepeat(buf.errors, item, sameError);
   addEventListener('error', (e) => {
     const el = e.target;
     if (el && el !== window && el instanceof Element) {
       const src = el.currentSrc || (typeof el.src === 'string' && el.src) || (typeof el.href === 'string' ? el.href : el.getAttribute('href')) || '';
-      push(buf.errors, { time: now(), type: 'resource', tag: el.localName, url: redactUrl(src), selector: cssPath(el) });
+      pushError({ time: now(), type: 'resource', tag: el.localName, url: redactUrl(src), selector: cssPath(el) });
       return;
     }
-    push(buf.errors, { time: now(), type: 'error', message: e.message, source: redactUrl(e.filename), line: e.lineno, column: e.colno, stack: trunc(e.error && e.error.stack, 3000) });
+    pushError({ time: now(), type: 'error', message: e.message, source: redactUrl(e.filename), line: e.lineno, column: e.colno, stack: trunc(e.error && e.error.stack, 3000) });
   }, true);
   addEventListener('unhandledrejection', (e) => {
     const r = e.reason;
-    push(buf.errors, { time: now(), type: 'unhandledrejection', message: trunc(r && r.message ? r.message : fmt(r), 2000), stack: trunc(r && r.stack, 3000) });
+    pushError({ time: now(), type: 'unhandledrejection', message: trunc(r && r.message ? r.message : fmt(r), 2000), stack: trunc(r && r.stack, 3000) });
+  });
+  // Content Security Policy violations (enforced or report-only). blockedURI is a URL, or a keyword like inline, eval, data.
+  document.addEventListener('securitypolicyviolation', (e) => {
+    const blocked = /^[a-z][a-z0-9+.-]*:\/\/|^\//i.test(e.blockedURI) ? redactUrl(e.blockedURI) : e.blockedURI || undefined;
+    pushError({ time: now(), type: 'csp', message: `${e.effectiveDirective} blocked ${blocked || 'a resource'}${e.disposition === 'report' ? ' (report-only)' : ''}`, directive: e.effectiveDirective, blocked, source: redactUrl(e.sourceFile) || undefined, line: e.lineNumber || undefined, column: e.columnNumber || undefined });
   });
 
-  if (nativeFetch) {
-    window.fetch = function (input, init) {
-      if (!cfg.captureNetwork) return nativeFetch(input, init);
-      const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      const url = typeof input === 'string' ? input : (input && input.url) || String(input);
-      const e = { time: now(), type: 'fetch', method, url: redactUrl(url) };
-      const start = performance.now();
-      push(buf.network, e);
-      return nativeFetch(input, init).then((res) => {
-        e.duration = Math.round(performance.now() - start);
-        if (res.type === 'opaque' || res.type === 'opaqueredirect') { e.opaque = true; return res; }
-        e.status = res.status; e.ok = res.ok;
-        if (!res.ok && cfg.captureFailedBodies) res.clone().text().then((t) => { e.body = trunc(t, 2000); }).catch(() => {});
-        return res;
-      }, (err) => {
-        e.error = errText(err); e.duration = Math.round(performance.now() - start);
-        throw err;
-      });
+  window.fetch = function (input, init) {
+    if (!cfg.captureNetwork) return nativeFetch(input, init);
+    const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    const url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    const e = { time: now(), type: 'fetch', method, url: redactUrl(url) };
+    const trace = traceOf(init && init.headers) || (input && traceOf(input.headers));
+    if (trace) e.traceId = trace;
+    const start = performance.now();
+    push(buf.network, e);
+    return nativeFetch(input, init).then((res) => {
+      e.duration = Math.round(performance.now() - start);
+      if (res.type === 'opaque' || res.type === 'opaqueredirect') { e.opaque = true; return res; }
+      e.status = res.status; e.ok = res.ok;
+      if (!res.ok && cfg.captureFailedBodies) res.clone().text().then((t) => { e.body = trunc(t, 2000); }).catch(() => {});
+      return res;
+    }, (err) => {
+      e.error = errText(err); e.duration = Math.round(performance.now() - start);
+      throw err;
+    });
+  };
+  {
+    const XP = XMLHttpRequest.prototype, open = XP.open, send = XP.send, setHeader = XP.setRequestHeader;
+    XP.setRequestHeader = function (k, v) {
+      if (this.__barnacle && String(k).length === 11 && String(k).toLowerCase() === 'traceparent') { const t = traceId(v); if (t) this.__barnacle.traceId = t; }
+      return setHeader.apply(this, arguments);
     };
-  }
-  if (window.XMLHttpRequest) {
-    const XP = XMLHttpRequest.prototype, open = XP.open, send = XP.send;
     XP.open = function (m, u) { this.__barnacle = { type: 'xhr', method: String(m).toUpperCase(), url: redactUrl(String(u)) }; return open.apply(this, arguments); };
     XP.send = function () {
       const e = this.__barnacle;
@@ -163,6 +195,36 @@
       return send.apply(this, arguments);
     };
   }
+
+  // WebSockets: one network entry per socket, updated as it opens and closes. Messages are not recorded.
+  const WS = new Proxy(window.WebSocket, {
+    construct(target, args, newTarget) {
+      const ws = Reflect.construct(target, args, newTarget === WS ? target : newTarget);
+      if (cfg.captureNetwork) {
+        const e = { time: now(), type: 'websocket', method: 'WS', url: redactUrl(String(args[0])), state: 'connecting' };
+        const start = performance.now(), took = () => { if (e.duration == null) e.duration = Math.round(performance.now() - start); };
+        push(buf.network, e);
+        ws.addEventListener('open', () => { took(); e.state = 'open'; e.status = 101; });
+        ws.addEventListener('error', () => { took(); e.error = 'websocket error'; });
+        ws.addEventListener('close', (c) => {
+          took(); e.state = 'closed'; e.closeCode = c.code;
+          if (c.reason) e.closeReason = trunc(c.reason, 200);
+          if (c.code >= 1002 && c.code <= 1015 && c.code !== 1005 && !e.error) e.error = `closed abnormally (${c.code})`;
+        });
+      }
+      return ws;
+    },
+  });
+  window.WebSocket = WS;
+  const beacon = Navigator.prototype.sendBeacon;
+  Navigator.prototype.sendBeacon = function (url, data) {
+    const queued = beacon.apply(this, arguments);
+    if (cfg.captureNetwork) {
+      const size = data == null ? undefined : data instanceof Blob ? data.size : data.byteLength != null ? data.byteLength : typeof data === 'string' ? new Blob([data]).size : undefined;
+      push(buf.network, { time: now(), type: 'beacon', method: 'POST', url: redactUrl(String(url)), queued, size, error: queued ? undefined : 'not queued' });
+    }
+    return queued;
+  };
 
   document.addEventListener('click', (e) => {
     if (isOurs(e) || !(e.target instanceof Element)) return;
@@ -185,19 +247,32 @@
   addEventListener('popstate', () => onNav('popstate'));
   addEventListener('hashchange', () => onNav('hashchange'));
 
-  try {
-    new PerformanceObserver((l) => { const last = l.getEntries().pop(); if (last) buf.vitals.lcp = Math.round(last.startTime); }).observe({ type: 'largest-contentful-paint', buffered: true });
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) buf.vitals.cls = +((buf.vitals.cls || 0) + e.value).toFixed(4); }).observe({ type: 'layout-shift', buffered: true });
-    new PerformanceObserver((l) => { buf.vitals.longTasks = (buf.vitals.longTasks || 0) + l.getEntries().length; }).observe({ type: 'longtask', buffered: true });
-  } catch {}
+  const observe = (type, fn, extra) => { try { new PerformanceObserver((l) => fn(l.getEntries())).observe({ type, buffered: true, ...extra }); } catch {} };
+  observe('largest-contentful-paint', (es) => { const last = es[es.length - 1]; if (last) buf.vitals.lcp = Math.round(last.startTime); });
+  observe('layout-shift', (es) => { for (const e of es) if (!e.hadRecentInput) buf.vitals.cls = +((buf.vitals.cls || 0) + e.value).toFixed(4); });
+  observe('longtask', (es) => { buf.vitals.longTasks = (buf.vitals.longTasks || 0) + es.length; });
+  // INP-like: the slowest interaction (click, key or tap) so far, with its target kept weakly until the report is built.
+  let inpTarget = null;
+  observe('event', (es) => {
+    for (const e of es) if (e.interactionId && e.duration > (buf.vitals.inp || 0) && !(host && e.target === host)) { buf.vitals.inp = e.duration; buf.vitals.inpEvent = e.name; inpTarget = e.target ? new WeakRef(e.target) : null; }
+  }, { durationThreshold: 40 });
+
+  // Last focused page element: the page loses focus to barnacle's overlay as soon as someone draws.
+  let focusRef = null, ownDown = false;
+  addEventListener('pointerdown', (e) => { ownDown = !!isOurs(e); if (!ownDown) focusRef = null; }, true); // a focusable target gets focusin right after
+  addEventListener('focusin', (e) => { const t = e.composedPath()[0]; if (!isOurs(e) && t instanceof Element) focusRef = new WeakRef(t); }, true);
+  addEventListener('focusout', (e) => { if (!ownDown && e.relatedTarget !== host && !isOurs(e)) focusRef = null; }, true);
 
   // ---------------------------------------------------------------- DOM context
   const redacted = (el) => safe(() => !!el.closest(cfg.redact), false);
+  // Fields whose value is never captured: hidden inputs (CSRF tokens and friends) and any input or textarea
+  // whose name or id looks like a secret (redactParams). Their markup stays, minus the value.
+  const secretField = (el) => (el.localName === 'input' || el.localName === 'textarea') && (el.type === 'hidden' || cfg.redactParams.test(el.name) || cfg.redactParams.test(el.id));
   const squash = (s) => (s || '').replace(/\s+/g, ' ').trim();
   // Visible text for descriptions (innerText respects layout, so only call it on demand).
   function textOf(el) {
-    if (redacted(el)) return '[redacted]';
-    return squash(el.innerText || el.textContent || (el.type === 'password' ? '' : el.value));
+    if (redacted(el) || secretField(el)) return '[redacted]';
+    return squash(el.innerText || el.textContent || el.value);
   }
   // Cheap text for breadcrumbs on every click: no layout, never input values.
   const quickText = (el) => (redacted(el) ? '[redacted]' : trunc(squash((el.textContent || '').slice(0, 200)), 80));
@@ -221,7 +296,7 @@
       if ((tid || parts.length > 4) && countIn(root, parts.join(' > ')) === 1) break;
     }
     const inner = parts.join(' > ');
-    return typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot ? cssPath(root.host) + ' >>> ' + inner : inner;
+    return root instanceof ShadowRoot ? cssPath(root.host) + ' >>> ' + inner : inner;
   }
 
   function xPath(el) {
@@ -296,20 +371,52 @@
 
   const STYLE_KEYS = ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border', 'border-radius', 'opacity', 'visibility', 'overflow', 'z-index', 'transform', 'cursor', 'flex-direction', 'gap', 'justify-content', 'align-items'];
 
+  // Blanks redacted content in a detached clone (an element, document fragment or shadow root).
   function scrub(root) {
     const list = root.matches && root.matches(cfg.redact) ? [root] : [];
     list.push(...root.querySelectorAll(cfg.redact));
     for (const n of list) { n.removeAttribute('value'); if (n.localName !== 'input') n.textContent = '[redacted]'; }
+    const fields = root.matches && root.matches('input,textarea') ? [root] : [];
+    fields.push(...root.querySelectorAll('input,textarea'));
+    for (const f of fields) if (secretField(f)) { f.removeAttribute('value'); if (f.localName === 'textarea') f.textContent = ''; }
   }
+  const needsScrub = (el) => secretField(el) || !!el.querySelector(cfg.redact) || [...el.querySelectorAll('input,textarea')].some(secretField);
 
   function outer(el, max) {
     if (redacted(el)) return `<${el.localName}>[redacted]</${el.localName}>`;
     let html;
-    if (el.querySelector(cfg.redact)) { const c = el.cloneNode(true); scrub(c); html = c.outerHTML; } else html = el.outerHTML;
+    if (needsScrub(el)) { const c = el.cloneNode(true); scrub(c); html = c.outerHTML; } else html = el.outerHTML;
     return trunc(html, max);
   }
 
   const pageRect = (r) => ({ x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) });
+
+  // Style rules that match `el` right now, in cascade order (the last 30), from same-origin, adopted and shadow-root
+  // stylesheets. Media and supports conditions are evaluated; container queries and nested rules are skipped.
+  function matchedRules(el) {
+    const root = el.getRootNode();
+    const sheets = root instanceof ShadowRoot ? [...root.styleSheets, ...root.adoptedStyleSheets] : [...document.styleSheets, ...document.adoptedStyleSheets];
+    const out = [];
+    let budget = 20000;
+    const walk = (rules, source, media) => {
+      for (const r of rules) {
+        if (--budget < 0) return;
+        if (r instanceof CSSStyleRule) {
+          if (safe(() => el.matches(r.selectorText), false)) { out.push({ selector: trunc(r.selectorText, 200), source, declarations: trunc(r.style.cssText, 600), media }); if (out.length > 30) out.shift(); }
+        } else if (r instanceof CSSMediaRule) { if (matchMedia(r.media.mediaText).matches) walk(r.cssRules, source, r.media.mediaText); }
+        else if (r instanceof CSSSupportsRule) { if (CSS.supports(r.conditionText)) walk(r.cssRules, source, media); }
+        else if (r instanceof CSSLayerBlockRule) walk(r.cssRules, source, media);
+        else if (r instanceof CSSImportRule && r.styleSheet) walkSheet(r.styleSheet, source);
+      }
+    };
+    const walkSheet = (sh, via) => {
+      if (sh.disabled || (sh.media.length && !matchMedia(sh.media.mediaText).matches)) return;
+      if (sh.href && safe(() => new URL(sh.href, location.href).origin !== location.origin, true)) return; // same-origin only
+      safe(() => walk(sh.cssRules, sh.href ? redactUrl(sh.href) : via || 'inline'));
+    };
+    for (const sh of sheets) walkSheet(sh);
+    return out;
+  }
 
   function describe(el, full = true) {
     if (!el || !(el instanceof Element)) return undefined;
@@ -327,11 +434,12 @@
     d.role = el.getAttribute('role') || undefined;
     d.attributes = {};
     for (const a of el.attributes) if (a.name !== 'style' || a.value.length < 300) d.attributes[a.name] = trunc(a.value, 200);
-    if (redacted(el)) delete d.attributes.value;
+    const secret = redacted(el) || secretField(el);
+    if (secret) delete d.attributes.value;
     const cs = getComputedStyle(el);
     d.styles = {}; for (const k of STYLE_KEYS) d.styles[k] = cs.getPropertyValue(k);
     if ('value' in el && /^(input|textarea|select)$/.test(el.localName)) {
-      d.state = { value: redacted(el) ? '[redacted]' : trunc(el.value, 300), disabled: el.disabled, required: el.required, valid: el.validity ? el.validity.valid : undefined, message: el.validationMessage || undefined };
+      d.state = { value: secret ? '[redacted]' : trunc(el.value, 300), disabled: el.disabled, required: el.required, valid: el.validity ? el.validity.valid : undefined, message: el.validationMessage || undefined };
       if (el.type === 'checkbox' || el.type === 'radio') d.state.checked = el.checked;
     }
     if (el.hasAttribute('aria-expanded') || el.hasAttribute('aria-disabled') || el.hasAttribute('aria-invalid')) {
@@ -342,13 +450,15 @@
       d.ancestors.push(p.localName + (p.id ? '#' + p.id : '') + (p.classList.length ? '.' + [...p.classList].slice(0, 3).join('.') : ''));
     }
     d.html = outer(el, 4000);
+    const rules = safe(() => matchedRules(el), []);
+    if (rules.length) d.cssRules = rules;
     return d;
   }
 
   // The page element at a viewport point, looking through our overlay and into open shadow roots.
   function deepAt(cx, cy) {
     let el = document.elementsFromPoint(cx, cy).find((n) => n !== host && n !== document.documentElement) || null;
-    while (el && el.shadowRoot && el.shadowRoot.elementsFromPoint) {
+    while (el && el.shadowRoot) {
       const inner = el.shadowRoot.elementsFromPoint(cx, cy).find((n) => n !== el && el.shadowRoot.contains(n));
       if (!inner) break;
       el = inner;
@@ -460,7 +570,7 @@
     for (const p of list) {
       ctx.beginPath();
       if (p.k === 'rect') {
-        if (ctx.roundRect) ctx.roundRect(p.x, p.y, p.w, p.h, 4); else ctx.rect(p.x, p.y, p.w, p.h);
+        ctx.roundRect(p.x, p.y, p.w, p.h, 4);
         ctx.globalAlpha = 0.08; ctx.fill(); ctx.globalAlpha = 1;
         ctx.setLineDash(p.dash ? [6, 4] : []); ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
         continue;
@@ -599,8 +709,7 @@ textarea:focus{border-color:#3b82f6}
     host.style.cssText = 'all:initial;position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;display:block';
     const root = host.attachShadow({ mode: 'open' });
     // Constructable stylesheets aren't subject to CSP style-src, so the toolbar works on strict pages.
-    try { const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS_TEXT); root.adoptedStyleSheets = [sheet]; }
-    catch { root.append(h('style', {}, CSS_TEXT)); }
+    const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS_TEXT); root.adoptedStyleSheets = [sheet];
     ui.root = root;
     ui.layer = h('div', { class: 'layer' });
     ui.capture = h('div', { class: 'capture' });
@@ -640,7 +749,9 @@ textarea:focus{border-color:#3b82f6}
   function drawEnd() {
     const d = S.drawing; S.drawing = null;
     if (!d) return;
-    const dist = Math.hypot(d.x - d.x0, d.y - d.y0);
+    // A freehand stroke counts by its extent, so a loop that ends where it started isn't taken for a click.
+    const xs = d.points.map((q) => q[0]), ys = d.points.map((q) => q[1]);
+    const dist = d.tool === 'pen' ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : Math.hypot(d.x - d.x0, d.y - d.y0);
     if (d.tool === 'pin' || dist < 6) { if (d.tool === 'pin' || d.tool === 'box') addAnnotation('pin', { x: d.x0, y: d.y0 }); else renderShapes(); return; }
     addAnnotation(d.tool, drawingGeometry(d));
   }
@@ -655,13 +766,16 @@ textarea:focus{border-color:#3b82f6}
     ui.hover.firstChild.textContent = (comp ? `<${comp}> ` : '') + cssPath(el).split(' > ').slice(-2).join(' > ') + `  ${Math.round(r.width)}×${Math.round(r.height)}`;
   }
   let hoverFrame = 0, hoverPt = null;
+  const clearHover = () => { S.hover = null; hoverPt = null; ui.hover.style.display = 'none'; };
+  // No highlight while a comment is being written, nor while the pointer is over our own UI.
   addEventListener('pointermove', (e) => {
-    if (!picking() || isOurs(e)) return;
+    if (!picking()) return;
+    if (S.editing || isOurs(e)) { if (S.hover || hoverPt) clearHover(); return; }
     hoverPt = [e.clientX, e.clientY];
     if (hoverFrame) return;
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0;
-      if (!picking() || !hoverPt) return;
+      if (!picking() || S.editing || !hoverPt) return;
       const el = deepAt(hoverPt[0], hoverPt[1]);
       if (S.hover && S.hover.base === el) return;
       S.hover = { base: el, el };
@@ -674,6 +788,7 @@ textarea:focus{border-color:#3b82f6}
   addEventListener('click', (e) => {
     if (!picking() || isOurs(e)) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    if (S.editing) { closeEditor(); return; } // like drawing: the first click only saves the open comment
     const at = deepAt(e.clientX, e.clientY);
     const el = S.hover && S.hover.base === at ? S.hover.el : at;
     if (!el || el === document.documentElement) return;
@@ -692,7 +807,7 @@ textarea:focus{border-color:#3b82f6}
     const hk = parseHotkey(cfg.hotkey);
     if (e.code === hk.code && e.altKey === hk.alt && e.shiftKey === hk.shift && e.ctrlKey === hk.ctrl && e.metaKey === hk.meta) { e.preventDefault(); api.toggle(); return; }
     if (!S.open || isOurs(e) || isTyping(e.composedPath()[0])) return;
-    if (picking() && S.hover && S.hover.el && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    if (picking() && !S.editing && S.hover && S.hover.el && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       const cur = S.hover.el;
       if (e.key === 'ArrowUp' && cur.parentElement && cur.parentElement !== document.documentElement) S.hover.el = cur.parentElement;
@@ -726,7 +841,7 @@ textarea:focus{border-color:#3b82f6}
     if (!ui.ready) return;
     ui.capture.style.display = S.open && !S.busy && DRAW_TOOLS.includes(S.tool) ? 'block' : 'none';
     ui.capture.style.cursor = S.tool === 'pin' ? 'copy' : 'crosshair';
-    if (!picking()) ui.hover.style.display = 'none';
+    if (!picking() || S.editing) clearHover();
     renderShapes();
     renderChrome();
   }
@@ -882,8 +997,8 @@ textarea:focus{border-color:#3b82f6}
   // The same three numbers in the panel and the markdown summary.
   function captureCounts(errors, consoleEntries, network) {
     return {
-      errors: errors.length,
-      consoleErrors: consoleEntries.filter((x) => x.level === 'error').length,
+      errors: occurrences(errors),
+      consoleErrors: occurrences(consoleEntries.filter((x) => x.level === 'error')),
       failed: network.filter((n) => n.ok === false || n.error).length,
     };
   }
@@ -945,7 +1060,7 @@ textarea:focus{border-color:#3b82f6}
     const res = performance.getEntriesByType('resource');
     return {
       navigation: nav && { type: nav.type, ttfb: Math.round(nav.responseStart), domContentLoaded: Math.round(nav.domContentLoadedEventEnd), load: Math.round(nav.loadEventEnd), transferSize: nav.transferSize },
-      vitals: { ...buf.vitals },
+      vitals: { ...buf.vitals, inpTarget: safe(() => { const el = inpTarget && inpTarget.deref(); return el && el.isConnected ? cssPath(el) : undefined; }) },
       memory: performance.memory ? { usedMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), limitMB: Math.round(performance.memory.jsHeapSizeLimit / 1048576) } : undefined,
       resources: res.length,
       slowest: res.slice().sort((a, b) => b.duration - a.duration).slice(0, 5).map((r) => ({ url: redactUrl(r.name), ms: Math.round(r.duration), type: r.initiatorType })),
@@ -975,16 +1090,150 @@ textarea:focus{border-color:#3b82f6}
     };
   }
 
+  // turmeric (self-hosted analytics and session replay), when its SDK is on the page: window.turmeric is a function
+  // with .ready (Promise<instance>) and .instance. Nothing here depends on it.
+  const turmeric = () => safe(() => window.turmeric.instance, null);
+  async function turmericReady() {
+    const t = safe(() => window.turmeric, null);
+    if (!t || t.instance || !t.ready) return;
+    await Promise.race([Promise.resolve(t.ready).catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
+  }
+  function turmericInfo() {
+    const t = turmeric();
+    if (!t) return undefined;
+    const sessionId = safe(() => String(t.getSessionId() || '') || undefined), distinctId = safe(() => String(t.getDistinctId() || '') || undefined);
+    if (!sessionId && !distinctId) return undefined;
+    const base = cfg.turmericUrl && String(cfg.turmericUrl).replace(/\/+$/, '');
+    return { sessionId, distinctId, url: sessionId && base ? `${base}/app/sessions/${encodeURIComponent(sessionId)}` : undefined };
+  }
+  function turmericCapture(report) {
+    const t = turmeric();
+    if (!t) return;
+    const kinds = [...new Set(report.annotations.map((a) => a.kind))];
+    safe(() => Promise.resolve(t.capture('feedback_submitted', { reportId: report.id, marks: report.annotations.length, kinds, url: report.page.url })).catch(() => {}));
+  }
+
+  // ----- page state at send time (all of it is computed here, never on the hot path)
+  const activeElement = () => {
+    let a = document.activeElement;
+    while (a && a !== host && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; // not into our own UI
+    const ok = (x) => x && x.isConnected && x !== host && x !== document.body && x !== document.documentElement;
+    return ok(a) ? a : (a = focusRef && focusRef.deref(), ok(a) ? a : null);
+  };
+  function selectedText() {
+    const a = activeElement();
+    let text;
+    if (a && /^(input|textarea)$/.test(a.localName) && a.selectionStart != null && a.selectionStart !== a.selectionEnd) {
+      if (redacted(a) || secretField(a)) return '[redacted]';
+      text = a.value.slice(a.selectionStart, a.selectionEnd);
+    } else {
+      const sel = getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return undefined;
+      const anchor = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+      if ((anchor && redacted(anchor)) || safe(() => [...document.querySelectorAll(cfg.redact)].some((n) => sel.containsNode(n, true)), false)) return '[redacted]';
+      text = sel.toString();
+    }
+    return trunc(text.trim(), 300) || undefined;
+  }
+  function openDialogs() {
+    const out = [];
+    for (const el of document.querySelectorAll('dialog[open],[aria-modal="true"],:popover-open')) {
+      if (out.length >= 10) break;
+      if (!el.checkVisibility()) continue;
+      const type = el.matches(':popover-open') ? 'popover' : el.localName === 'dialog' ? 'dialog' : 'aria-modal';
+      out.push({ selector: cssPath(el), type, modal: type === 'dialog' ? el.matches(':modal') : undefined, name: accName(el, '') });
+    }
+    return out;
+  }
+  // Width media queries found in readable stylesheets, and which of them match now (what the layout is actually doing).
+  function breakpoints() {
+    const seen = new Set();
+    let budget = 30000;
+    const walk = (rules) => {
+      for (const r of rules) {
+        if (--budget < 0 || seen.size >= 200) return;
+        if (r instanceof CSSMediaRule && /width/i.test(r.media.mediaText)) seen.add(r.media.mediaText);
+        if (r.cssRules && !(r instanceof CSSContainerRule)) walk(r.cssRules);
+      }
+    };
+    for (const sh of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+      if (sh.media.length && /width/i.test(sh.media.mediaText)) seen.add(sh.media.mediaText);
+      safe(() => walk(sh.cssRules));
+    }
+    const matched = [...seen].filter((q) => safe(() => matchMedia(q).matches, false));
+    return seen.size ? { matched: matched.slice(0, 20), total: seen.size } : undefined;
+  }
+  // Scrolled containers other than the page itself (menus, side panels, code blocks), at most 10.
+  function scrolledContainers() {
+    const out = [];
+    for (const el of document.querySelectorAll('*')) {
+      if ((el.scrollTop || el.scrollLeft) && el !== document.scrollingElement) {
+        out.push({ selector: cssPath(el), x: Math.round(el.scrollLeft), y: Math.round(el.scrollTop), max: { x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight } });
+        if (out.length >= 10) break;
+      }
+    }
+    return out;
+  }
+  function pageState() {
+    const st = {}, focus = activeElement(), dialogs = openDialogs(), scrolled = scrolledContainers();
+    if (focus) st.focused = cssPath(focus);
+    st.selection = selectedText();
+    if (dialogs.length) st.dialogs = dialogs;
+    st.breakpoints = breakpoints();
+    st.zoom = { dpr: devicePixelRatio, scale: +visualViewport.scale.toFixed(2) };
+    if (scrolled.length) st.scrolled = scrolled;
+    return st;
+  }
+
+  // A JSON-safe copy of a user-supplied value of at most `max` characters. Cycles, functions, bigints and errors are
+  // tamed; if it is still too big, strings and lists are cut harder; if that isn't enough, a preview replaces it.
+  function capJson(v, max = 50000) {
+    const plain = (x, lim, d = 0, path = new Set()) => {
+      const t = typeof x;
+      if (x == null || t === 'boolean') return x;
+      if (t === 'number') return Number.isFinite(x) ? x : String(x);
+      if (t === 'string') return trunc(x, lim.str);
+      if (t === 'bigint') return String(x);
+      if (t !== 'object') return undefined; // functions, symbols
+      if (path.has(x)) return '[Circular]';
+      if (x instanceof Error) return { name: x.name, message: trunc(x.message, lim.str), stack: trunc(x.stack, lim.str) };
+      if (d >= lim.depth) return Array.isArray(x) ? `[Array(${x.length})]` : '[Object]';
+      path.add(x);
+      try {
+        if (typeof x.toJSON === 'function') return plain(x.toJSON(), lim, d + 1, path);
+        if (Array.isArray(x)) {
+          const a = x.slice(0, lim.arr).map((i) => { const r = plain(i, lim, d + 1, path); return r === undefined ? null : r; });
+          if (x.length > lim.arr) a.push(`… +${x.length - lim.arr} more`);
+          return a;
+        }
+        const o = {}, keys = Object.keys(x);
+        for (const k of keys.slice(0, lim.arr * 2)) { const r = plain(x[k], lim, d + 1, path); if (r !== undefined) o[k] = r; }
+        if (keys.length > lim.arr * 2) o['…'] = `+${keys.length - lim.arr * 2} more keys`;
+        return o;
+      } catch { return '[Unserializable]'; } finally { path.delete(x); }
+    };
+    const tiers = [{ str: 4000, arr: 200, depth: 8 }, { str: 300, arr: 25, depth: 5 }];
+    let json;
+    for (const lim of tiers) {
+      const out = plain(v, lim);
+      json = JSON.stringify(out);
+      if (json === undefined || json.length <= max) return out;
+    }
+    return { truncated: true, bytes: json.length, preview: json.slice(0, 2000) };
+  }
+
   // The report without screenshot/dom metadata (send() adds those). See docs/report-format.md.
   function buildReport() {
     let meta, user;
     try { meta = val(cfg.meta); } catch (e) { meta = { error: errText(e) }; }
     try { user = val(cfg.user); } catch {}
+    let context;
+    try { context = capJson(val(cfg.context)); } catch (e) { context = { error: errText(e) }; }
     return {
       schema: SCHEMA, generator: 'barnacle', version: VERSION,
       id: uid(), createdAt: now(),
       notes: S.notes,
-      page: { url: redactUrl(location.href), title: document.title, referrer: redactUrl(document.referrer) || undefined },
+      page: { url: redactUrl(location.href), title: document.title, referrer: redactUrl(document.referrer) || undefined, state: safe(pageState) },
       annotations: S.annotations.map((a, i) => ({ n: i + 1, ...a, url: redactUrl(a.url), bbox: bbox(a), mark: null })),
       environment: environment(),
       errors: buf.errors.slice(),
@@ -993,13 +1242,16 @@ textarea:focus{border-color:#3b82f6}
       breadcrumbs: buf.breadcrumbs.slice(),
       performance: performanceInfo(),
       storage: storageInfo(),
-      meta, user,
+      turmeric: turmericInfo(),
+      meta, user, context: context == null ? undefined : context,
     };
   }
 
   function markdown(r) {
     const here = redactUrl(currentUrl());
-    const L = [`# Feedback: ${r.page.title || r.page.url}`, r.page.url, `${r.createdAt} · ${r.environment.viewport.width}×${r.environment.viewport.height} · ${r.environment.userAgent}`, ''];
+    const L = [`# Feedback: ${r.page.title || r.page.url}`, r.page.url, `${r.createdAt} · ${r.environment.viewport.width}×${r.environment.viewport.height} · ${r.environment.userAgent}`];
+    if (r.turmeric && r.turmeric.sessionId) L.push(`Replay: ${r.turmeric.url || 'turmeric session ' + r.turmeric.sessionId}`);
+    L.push('');
     if (r.notes) L.push(r.notes, '');
     for (const a of r.annotations) {
       L.push(`## ${a.n}. ${a.kind[0].toUpperCase() + a.kind.slice(1)} (${a.tool})`, a.comment || '_no comment_');
@@ -1015,15 +1267,15 @@ textarea:focus{border-color:#3b82f6}
     }
     const failed = r.network.filter((n) => n.ok === false || n.error);
     L.push('---', countsLine(captureCounts(r.errors, r.console, r.network)));
-    for (const e of r.errors.slice(-5)) L.push(`- ${e.type}: ${trunc(e.message || e.url, 200)}`);
-    for (const n of failed.slice(-5)) L.push(`- ${n.method} ${n.url} → ${n.status || n.error}`);
+    for (const e of r.errors.slice(-5)) L.push(`- ${e.type}: ${trunc(e.message || e.url, 200)}${e.count ? ` (×${e.count})` : ''}`);
+    for (const n of failed.slice(-5)) L.push(`- ${n.method} ${n.url} → ${n.status || n.error}${n.traceId ? ` (trace ${n.traceId})` : ''}`);
     return L.join('\n');
   }
 
   // ---------------------------------------------------------------- screenshots & snapshot
   let ttPolicy = null;
   function trustedScriptURL(u) {
-    if (window.trustedTypes && !ttPolicy) ttPolicy = safe(() => window.trustedTypes.createPolicy('barnacle', { createScriptURL: (x) => x }), null);
+    if (!ttPolicy) ttPolicy = safe(() => window.trustedTypes.createPolicy('barnacle', { createScriptURL: (x) => x }), null);
     return ttPolicy ? ttPolicy.createScriptURL(u) : u;
   }
   function loadHtml2canvas() {
@@ -1107,30 +1359,72 @@ textarea:focus{border-color:#3b82f6}
     return out;
   }
 
+  // CSS text of constructable stylesheets as <style> elements (document.adoptedStyleSheets and shadow roots').
+  function adoptedStyles(doc, sheets) {
+    const out = [];
+    for (const sh of sheets) {
+      const css = safe(() => [...sh.cssRules].map((r) => r.cssText).join('\n'), '');
+      if (sh.disabled || !css) continue;
+      const st = doc.createElement('style');
+      st.setAttribute('data-barnacle-adopted', '');
+      if (sh.media.mediaText) st.setAttribute('media', sh.media.mediaText);
+      st.textContent = css.replace(/<\/style/gi, '<\\/style');
+      out.push(st);
+    }
+    return out;
+  }
+
+  // Copies state that cloning loses from `live` (an element or shadow root) into its clone `copy`, which has the
+  // same structure: form values, CSSOM-only rules, adopted stylesheets and open shadow roots (recursively, as
+  // serializable shadow roots collected in `roots`). Redactions are applied to each root once it is complete.
+  function mirror(doc, live, copy, adopted, roots) {
+    const L = live.querySelectorAll('*'), C = copy.querySelectorAll('*');
+    for (let i = 0; i < L.length && i < C.length; i++) {
+      const el = L[i], c = C[i];
+      switch (el.localName) {
+        case 'textarea': c.textContent = el.value; break;
+        case 'select': [...c.options].forEach((o, j) => { if (el.options[j] && el.options[j].selected) o.setAttribute('selected', ''); else o.removeAttribute('selected'); }); break;
+        case 'input':
+          if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
+          else if (el.type !== 'file') c.setAttribute('value', el.value);
+          break;
+        // CSS-in-JS libraries insert rules through the CSSOM, which outerHTML misses.
+        case 'style': safe(() => { if (!el.textContent.trim() && el.sheet && el.sheet.cssRules.length) c.textContent = [...el.sheet.cssRules].map((r) => r.cssText).join('\n'); }); break;
+        case 'script': if (!el.src && el.textContent.length > 500) c.textContent = `/* barnacle: inline script omitted (${el.textContent.length} chars) */`; break;
+      }
+      const sr = el.shadowRoot;
+      if (sr && el !== host) {
+        try {
+          // A clonable shadow root was already cloned by importNode; otherwise build one.
+          let copyRoot = c.shadowRoot;
+          if (!copyRoot) { copyRoot = c.attachShadow({ mode: 'open', serializable: true }); for (const n of sr.childNodes) copyRoot.append(doc.importNode(n, true)); }
+          roots.push(copyRoot);
+          mirror(doc, sr, copyRoot, sr.adoptedStyleSheets, roots);
+        } catch {}
+      }
+    }
+    // Adopted sheets come after the others in the cascade: append them last.
+    const extra = adoptedStyles(doc, adopted);
+    if (live.nodeType === 11) copy.append(...extra); // a shadow root
+    else { const head = copy.querySelector('head') || copy; head.append(...extra); }
+    if (live.nodeType === 11) scrub(copy);
+  }
+
+  // The live DOM as an HTML string, built from an inert copy (no loads, no custom element constructors).
   function domSnapshot() {
     const de = document.documentElement;
-    // Import into an inert document: no image loads, no custom element constructors.
     const doc = document.implementation.createHTMLDocument('');
     const clone = doc.importNode(de, true);
-    const ours = clone.querySelector('barnacle-feedback'); if (ours) ours.remove();
-    const live = de.querySelectorAll('input,textarea,select'), copy = clone.querySelectorAll('input,textarea,select');
-    live.forEach((el, i) => {
-      const c = copy[i]; if (!c) return;
-      if (el.localName === 'textarea') c.textContent = el.value;
-      else if (el.localName === 'select') [...c.options].forEach((o, j) => { if (el.options[j] && el.options[j].selected) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
-      else if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
-      else if (el.type !== 'file') c.setAttribute('value', el.value);
-    });
+    const roots = [];
+    mirror(doc, de, clone, document.adoptedStyleSheets, roots);
     scrub(clone);
-    // CSS-in-JS libraries insert rules through the CSSOM, which outerHTML misses.
-    const liveStyles = de.querySelectorAll('style'), copyStyles = clone.querySelectorAll('style');
-    liveStyles.forEach((s, i) => {
-      try { if (copyStyles[i] && !s.textContent.trim() && s.sheet && s.sheet.cssRules.length) copyStyles[i].textContent = [...s.sheet.cssRules].map((r) => r.cssText).join('\n'); } catch {}
-    });
-    clone.querySelectorAll('script').forEach((s) => { if (!s.src && s.textContent.length > 500) s.textContent = `/* barnacle: inline script omitted (${s.textContent.length} chars) */`; });
+    const ours = clone.querySelector('barnacle-feedback'); if (ours) ours.remove();
     const head = clone.querySelector('head');
     if (head) { const base = doc.createElement('base'); base.setAttribute('href', location.href); head.prepend(base); }
-    return trunc('<!DOCTYPE html>\n' + clone.outerHTML, 8e6);
+    // getHTML() serializes the children only, with shadow roots as <template shadowrootmode> (declarative shadow DOM).
+    const tag = clone.cloneNode(false).outerHTML;
+    const html = tag.slice(0, tag.lastIndexOf('</')) + clone.getHTML({ serializableShadowRoots: true, shadowRoots: roots }) + '</html>';
+    return trunc('<!DOCTYPE html>\n' + html, 8e6);
   }
 
   // ---------------------------------------------------------------- destinations
@@ -1178,7 +1472,7 @@ textarea:focus{border-color:#3b82f6}
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       return 'downloaded';
     },
-    // Some browsers require recent user activation; after a slow screenshot this can fail there.
+    // Chrome wants a focused document; after a slow screenshot or with devtools focused this can fail.
     async clipboard(d, b) {
       const { console: _c, network: _n, ...lean } = b.report;
       await navigator.clipboard.writeText(b.markdown + '\n\n```json\n' + JSON.stringify(lean, null, 1) + '\n```\n');
@@ -1187,6 +1481,7 @@ textarea:focus{border-color:#3b82f6}
   };
 
   async function capture() {
+    await turmericReady();
     const report = buildReport();
     const here = S.annotations.filter((a) => a.url === currentUrl());
     let screenshot = null, marks = [];
@@ -1241,7 +1536,7 @@ textarea:focus{border-color:#3b82f6}
         }
         const ok = results.every((r) => r.ok);
         ui.status = { cls: ok ? 'ok' : 'err', text: results.map((r) => `${r.ok ? '✓' : '✗'} ${destLabel(r.d)}: ${r.msg}`).join('\n') };
-        if (ok) { S.annotations = []; S.notes = ''; save(); toast('Feedback sent ✓'); }
+        if (ok) { turmericCapture(bundle.report); S.annotations = []; S.notes = ''; save(); toast('Feedback sent ✓'); }
         if (cfg.onSend) try { cfg.onSend(bundle.report, results); } catch {}
         return { ok, results, report: bundle.report };
       } catch (e) {

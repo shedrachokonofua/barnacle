@@ -18,7 +18,8 @@
       "properties": {
         "url": { "type": "string", "description": "Page URL at send time, secret-looking query parameters redacted." },
         "title": { "type": "string" },
-        "referrer": { "type": "string" }
+        "referrer": { "type": "string" },
+        "state": { "$ref": "#/$defs/pageState" }
       }
     },
     "annotations": { "type": "array", "items": { "$ref": "#/$defs/annotation" } },
@@ -50,11 +51,70 @@
         "error": { "type": "string" }
       }
     },
+    "turmeric": {
+      "type": "object",
+      "description": "Present when the turmeric SDK (window.turmeric) is on the page at send time.",
+      "properties": {
+        "sessionId": { "type": "string", "description": "turmeric session id." },
+        "distinctId": { "type": "string", "description": "turmeric distinct (user) id." },
+        "url": { "type": "string", "description": "Replay link: `${turmericUrl}/app/sessions/${sessionId}`. Only when the turmericUrl option is set." }
+      }
+    },
     "meta": { "description": "Whatever the `meta` option returned, or null." },
+    "context": { "description": "Whatever the `context` option returned, as JSON, capped at about 50 KB. Absent when the option is unset. Over the cap, long strings and lists are cut; as a last resort it becomes { truncated: true, bytes, preview }." },
     "user": { "description": "Whatever the `user` option returned, or null." }
   },
   "$defs": {
     "time": { "type": "string", "format": "date-time" },
+    "count": { "type": "integer", "minimum": 2, "description": "Present when identical consecutive entries were collapsed into this one: how many there were." },
+    "pageState": {
+      "type": "object",
+      "description": "The page at send time: what was focused, selected or open, and how the layout was resolving.",
+      "properties": {
+        "focused": { "type": "string", "description": "Selector of the focused element, or of the last one focused if barnacle's overlay took focus." },
+        "selection": { "type": "string", "description": "Selected text, up to 300 characters. \"[redacted]\" when the selection touches redacted fields." },
+        "dialogs": {
+          "type": "array", "maxItems": 10,
+          "description": "Visible dialog[open], [aria-modal=true] and :popover-open elements (open shadow roots are not searched).",
+          "items": {
+            "type": "object", "required": ["selector", "type"],
+            "properties": {
+              "selector": { "type": "string" },
+              "type": { "enum": ["dialog", "aria-modal", "popover"] },
+              "modal": { "type": "boolean", "description": "dialog only: opened with showModal()." },
+              "name": { "type": "string", "description": "Accessible name from aria-labelledby or aria-label, when there is one." }
+            }
+          }
+        },
+        "breakpoints": {
+          "type": "object", "required": ["matched", "total"],
+          "description": "Width media queries found in readable stylesheets and which of them match now.",
+          "properties": {
+            "matched": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "Media query text, e.g. \"(min-width: 768px)\"." },
+            "total": { "type": "integer", "description": "Distinct width media queries found (at most 200 are scanned)." }
+          }
+        },
+        "zoom": {
+          "type": "object",
+          "properties": {
+            "dpr": { "type": "number", "description": "devicePixelRatio. Browser zoom changes it." },
+            "scale": { "type": "number", "description": "Pinch-zoom scale of the visual viewport." }
+          }
+        },
+        "scrolled": {
+          "type": "array", "maxItems": 10,
+          "description": "Scrolled containers other than the page.",
+          "items": {
+            "type": "object", "required": ["selector", "x", "y"],
+            "properties": {
+              "selector": { "type": "string" },
+              "x": { "type": "integer" }, "y": { "type": "integer" },
+              "max": { "$ref": "#/$defs/point", "description": "Furthest scroll position." }
+            }
+          }
+        }
+      }
+    },
     "point": {
       "type": "object",
       "required": ["x", "y"],
@@ -144,7 +204,20 @@
         },
         "aria": { "type": "object", "properties": { "expanded": { "type": ["string", "null"] }, "disabled": { "type": ["string", "null"] }, "invalid": { "type": ["string", "null"] } } },
         "ancestors": { "type": "array", "items": { "type": "string" }, "description": "Up to 6 parents, nearest first, as tag#id.class." },
-        "html": { "type": "string", "description": "outerHTML with redacted content removed, truncated to about 4 KB." }
+        "html": { "type": "string", "description": "outerHTML with redacted content removed, truncated to about 4 KB." },
+        "cssRules": {
+          "type": "array", "maxItems": 30,
+          "description": "Style rules matching the element at the time, in cascade order (the last 30), from same-origin, adopted and shadow-root stylesheets.",
+          "items": {
+            "type": "object", "required": ["selector", "source", "declarations"],
+            "properties": {
+              "selector": { "type": "string" },
+              "source": { "type": "string", "description": "Stylesheet URL (redacted), or \"inline\" for <style> elements and constructable stylesheets." },
+              "declarations": { "type": "string", "description": "The rule's declarations as CSS text, truncated." },
+              "media": { "type": "string", "description": "The enclosing @media condition, when there is one." }
+            }
+          }
+        }
       }
     },
     "framework": {
@@ -162,8 +235,12 @@
       "required": ["time", "type"],
       "properties": {
         "time": { "$ref": "#/$defs/time" },
-        "type": { "enum": ["error", "unhandledrejection", "resource"] },
+        "type": { "enum": ["error", "unhandledrejection", "resource", "csp"] },
         "message": { "type": "string" },
+        "count": { "$ref": "#/$defs/count" },
+        "lastTime": { "$ref": "#/$defs/time" },
+        "directive": { "type": "string", "description": "csp: the violated directive, e.g. img-src." },
+        "blocked": { "type": "string", "description": "csp: what was blocked, a URL or a keyword such as inline, eval or data." },
         "source": { "type": "string" }, "line": { "type": "integer" }, "column": { "type": "integer" },
         "stack": { "type": "string" },
         "tag": { "type": "string", "description": "resource: the element that failed to load." },
@@ -176,7 +253,9 @@
       "properties": {
         "time": { "$ref": "#/$defs/time" },
         "level": { "enum": ["log", "info", "warn", "error", "debug"] },
-        "message": { "type": "string", "description": "Arguments serialized and joined with spaces, truncated to 4,000 characters." }
+        "message": { "type": "string", "description": "Arguments serialized and joined with spaces, truncated to 4,000 characters." },
+        "count": { "$ref": "#/$defs/count" },
+        "lastTime": { "$ref": "#/$defs/time" }
       }
     },
     "networkEntry": {
@@ -184,7 +263,7 @@
       "required": ["time", "type", "method", "url"],
       "properties": {
         "time": { "$ref": "#/$defs/time" },
-        "type": { "enum": ["fetch", "xhr"] },
+        "type": { "enum": ["fetch", "xhr", "websocket", "beacon"] },
         "method": { "type": "string" },
         "url": { "type": "string" },
         "status": { "type": "integer" },
@@ -192,7 +271,13 @@
         "opaque": { "type": "boolean", "description": "no-cors response: status unknown." },
         "duration": { "type": "integer", "description": "Milliseconds." },
         "body": { "type": "string", "description": "Up to 2 KB of the response body of a failed request." },
-        "error": { "type": "string", "description": "Network failure or abort." }
+        "error": { "type": "string", "description": "Network failure or abort." },
+        "state": { "enum": ["connecting", "open", "closed"], "description": "websocket: where the socket is. status is 101 once it opened." },
+        "closeCode": { "type": "integer", "description": "websocket: close code. Abnormal closes (1002-1015 except 1005) set error." },
+        "closeReason": { "type": "string" },
+        "queued": { "type": "boolean", "description": "beacon: whether the browser accepted it. When false, error is set." },
+        "size": { "type": "integer", "description": "beacon: payload size in bytes, when known." },
+        "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "W3C trace id from the request's traceparent header (set by tracing SDKs such as turmeric's)." }
       }
     },
     "breadcrumb": {
@@ -227,7 +312,7 @@
       "type": "object",
       "properties": {
         "navigation": { "type": "object", "properties": { "type": { "type": "string" }, "ttfb": { "type": "number" }, "domContentLoaded": { "type": "number" }, "load": { "type": "number" }, "transferSize": { "type": "number" } } },
-        "vitals": { "type": "object", "properties": { "lcp": { "type": "number" }, "cls": { "type": "number" }, "longTasks": { "type": "integer" } } },
+        "vitals": { "type": "object", "properties": { "lcp": { "type": "number" }, "cls": { "type": "number" }, "longTasks": { "type": "integer" }, "inp": { "type": "number", "description": "Duration in ms of the slowest interaction so far (interactions of at least 40 ms are observed)." }, "inpEvent": { "type": "string", "description": "Event type of that interaction." }, "inpTarget": { "type": "string", "description": "Selector of its target, if still in the page." } } },
         "memory": { "type": "object", "properties": { "usedMB": { "type": "number" }, "limitMB": { "type": "number" } } },
         "resources": { "type": "integer" },
         "slowest": { "type": "array", "items": { "type": "object", "properties": { "url": { "type": "string" }, "ms": { "type": "number" }, "type": { "type": "string" } } } },

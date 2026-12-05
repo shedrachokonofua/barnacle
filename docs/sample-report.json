@@ -1,25 +1,31 @@
 {
   "schema": 1,
   "generator": "barnacle",
-  "version": "0.2.0",
-  "id": "6038b32e-ec7d-4665-8e70-0eca1b00db4d",
-  "createdAt": "2026-12-05T05:39:33.539Z",
+  "version": "0.3.0",
+  "id": "b52d519c-6d68-4ab2-9d6d-c597f2c7f3ca",
+  "createdAt": "2026-12-05T06:16:57.621Z",
   "notes": "Overview page pass before the Q1 launch. AOV bug is the blocker.",
   "page": {
     "url": "http://127.0.0.1:8888/demo.html",
-    "title": "Tidepool · Overview"
+    "title": "Tidepool · Overview",
+    "state": {
+      "zoom": {
+        "dpr": 2,
+        "scale": 1
+      }
+    }
   },
   "annotations": [
     {
       "n": 1,
-      "id": "bfcb3933-fa1b-4f18-84b6-d7e5afc1cd8a",
+      "id": "6b0ff2ef-3fde-4a40-88c6-e3ce61a2a7aa",
       "tool": "box",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Avg. order shows $NaN after \"Refresh data\"",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T05:39:31.912Z",
+      "createdAt": "2026-12-05T06:16:56.028Z",
       "geometry": {
         "x": 829,
         "y": 94,
@@ -82,7 +88,19 @@
             "section.kpis",
             "main"
           ],
-          "html": "<div class=\"v\" id=\"aov\">$NaN</div>"
+          "html": "<div class=\"v\" id=\"aov\">$NaN</div>",
+          "cssRules": [
+            {
+              "selector": "*",
+              "source": "inline",
+              "declarations": "box-sizing: border-box;"
+            },
+            {
+              "selector": ".kpi .v",
+              "source": "inline",
+              "declarations": "font-size: 26px; font-weight: 700; margin-top: 2px; letter-spacing: -0.01em;"
+            }
+          ]
         },
         "container": {
           "selector": "div[data-testid=\"kpi-aov\"]",
@@ -145,14 +163,14 @@
     },
     {
       "n": 2,
-      "id": "44152461-bf46-4701-a08a-0285adb9032f",
+      "id": "b98625a5-2b3d-43b6-8fd9-8bebda307bec",
       "tool": "arrow",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Failed orders need a retry action",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T05:39:32.145Z",
+      "createdAt": "2026-12-05T06:16:56.262Z",
       "geometry": {
         "x1": 1201,
         "y1": 786,
@@ -214,7 +232,19 @@
             "section.card",
             "main"
           ],
-          "html": "<td><span class=\"pill failed\">Failed</span></td>"
+          "html": "<td><span class=\"pill failed\">Failed</span></td>",
+          "cssRules": [
+            {
+              "selector": "*",
+              "source": "inline",
+              "declarations": "box-sizing: border-box;"
+            },
+            {
+              "selector": "td",
+              "source": "inline",
+              "declarations": "padding: 10px; border-bottom: 1px solid var(--line);"
+            }
+          ]
         },
         "from": {
           "selector": "section[data-testid=\"recent-orders\"] > table > tbody > tr:nth-of-type(5) > td:nth-of-type(4)",
@@ -239,14 +269,14 @@
     },
     {
       "n": 3,
-      "id": "7f49ad9b-05cc-4d07-96f4-834907a22a77",
+      "id": "6d56439e-cf67-4008-8498-1b5748550022",
       "tool": "pen",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Label the peak (Black Friday)",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T05:39:32.829Z",
+      "createdAt": "2026-12-05T06:16:56.947Z",
       "geometry": {
         "points": [
           [
@@ -454,7 +484,14 @@
             "section.grid",
             "main"
           ],
-          "html": "<path d=\"M0,150 L40,140 80,146 120,120 160,128 200,104 240,110 280,86 320,96 360,70 400,78 440,52 480,60 520,40 560,48 600,30 L600,200 L0,200Z\" fill=\"url(#g)\"></path>"
+          "html": "<path d=\"M0,150 L40,140 80,146 120,120 160,128 200,104 240,110 280,86 320,96 360,70 400,78 440,52 480,60 520,40 560,48 600,30 L600,200 L0,200Z\" fill=\"url(#g)\"></path>",
+          "cssRules": [
+            {
+              "selector": "*",
+              "source": "inline",
+              "declarations": "box-sizing: border-box;"
+            }
+          ]
         },
         "container": {
           "selector": "div[data-testid=\"revenue-chart\"] > svg",
@@ -477,14 +514,14 @@
     },
     {
       "n": 4,
-      "id": "d3b839da-5478-40e1-879e-fd8e34fbe2e4",
+      "id": "56ad7cec-71d1-4ea4-bad2-2af0967bf9a8",
       "tool": "element",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Export throws (see errors)",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T05:39:33.027Z",
+      "createdAt": "2026-12-05T06:16:57.159Z",
       "geometry": {
         "x": 1180,
         "y": 34,
@@ -547,7 +584,19 @@
             "header",
             "main"
           ],
-          "html": "<button class=\"btn\" id=\"export\">Export CSV</button>"
+          "html": "<button class=\"btn\" id=\"export\">Export CSV</button>",
+          "cssRules": [
+            {
+              "selector": "*",
+              "source": "inline",
+              "declarations": "box-sizing: border-box;"
+            },
+            {
+              "selector": ".btn",
+              "source": "inline",
+              "declarations": "font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: rgb(255, 255, 255); cursor: pointer;"
+            }
+          ]
         },
         "container": {
           "selector": "body > main > header > div:nth-of-type(2)",
@@ -600,7 +649,7 @@
     "connection": {
       "effectiveType": "4g",
       "rtt": 100,
-      "downlink": 1.5
+      "downlink": 1.65
     },
     "deviceMemory": 32,
     "cores": 12,
@@ -608,7 +657,7 @@
   },
   "errors": [
     {
-      "time": "2026-12-05T05:39:31.463Z",
+      "time": "2026-12-05T06:16:55.561Z",
       "type": "error",
       "message": "Uncaught TypeError: Cannot read properties of undefined (reading 'rows')",
       "source": "http://127.0.0.1:8888/demo.html",
@@ -619,32 +668,32 @@
   ],
   "console": [
     {
-      "time": "2026-12-05T05:39:31.416Z",
+      "time": "2026-12-05T06:16:55.515Z",
       "level": "error",
       "message": "aov: division by zero {orders: 0, revenue: 84210}"
     }
   ],
   "network": [
     {
-      "time": "2026-12-05T05:39:31.415Z",
+      "time": "2026-12-05T06:16:55.514Z",
       "type": "fetch",
       "method": "GET",
       "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
-      "duration": 24,
+      "duration": 25,
       "status": 404,
       "ok": false,
-      "body": "not found"
+      "body": "{\"error\":\"not found\"}"
     }
   ],
   "breadcrumbs": [
     {
-      "time": "2026-12-05T05:39:31.415Z",
+      "time": "2026-12-05T06:16:55.514Z",
       "type": "click",
       "selector": "#refresh",
       "text": "Refresh data"
     },
     {
-      "time": "2026-12-05T05:39:31.445Z",
+      "time": "2026-12-05T06:16:55.546Z",
       "type": "click",
       "selector": "#export",
       "text": "Export CSV"
@@ -654,31 +703,31 @@
     "navigation": {
       "type": "reload",
       "ttfb": 1,
-      "domContentLoaded": 11,
-      "load": 12,
-      "transferSize": 300
+      "domContentLoaded": 9,
+      "load": 9,
+      "transferSize": 8448
     },
     "vitals": {
-      "lcp": 48
+      "lcp": 32
     },
     "memory": {
-      "usedMB": 4.1,
+      "usedMB": 4.3,
       "limitMB": 4192
     },
     "resources": 2,
     "slowest": [
       {
-        "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
-        "ms": 1,
-        "type": "fetch"
-      },
-      {
         "url": "http://127.0.0.1:8888/barnacle.js",
         "ms": 1,
         "type": "script"
+      },
+      {
+        "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
+        "ms": 1,
+        "type": "fetch"
       }
     ],
-    "uptimeMs": 2686
+    "uptimeMs": 2674
   },
   "storage": {
     "localStorage": {},
