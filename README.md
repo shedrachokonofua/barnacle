@@ -256,7 +256,7 @@ The form is declared in [`site/index.html`](site/index.html). To receive reports
 
 ## Browser support and limits
 
-- Tested end to end in Chromium. It uses only standard APIs and should work in current Firefox and Safari, but hasn't been tested there yet.
+- Supports Chrome and other Chromium browsers (Edge, Arc, Brave). Other browsers aren't supported.
 - Under a Content Security Policy, allow the script's origin in `script-src` and the destinations in `connect-src`. Styles are applied with constructable stylesheets, so `'unsafe-inline'` isn't needed. The toolbar works with Trusted Types enforced (allow the `barnacle` policy), but html2canvas doesn't: on those pages use `screenshot: 'tab'`. A failed screenshot doesn't stop the report from being sent.
 - The UI lives in a shadow root: page CSS doesn't affect it and its CSS doesn't leak into the page.
 - `'dom'` screenshots are rendered by [html2canvas-pro](https://github.com/yorickshan/html2canvas-pro), not taken from the screen. Cross-origin images without CORS, WebGL canvases and some CSS can come out differently. Use `'tab'` when exact pixels matter.
