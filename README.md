@@ -313,4 +313,6 @@ ffmpeg -i docs/images/demo.webm -vf "fps=14,scale=960:-1:flags=lanczos,split[a][
 
 The tests drive Chromium against the site served from `site/`, `src/` and `vendor/`, and validate every report they produce against [`docs/report.schema.json`](docs/report.schema.json). CI runs them in the matching `mcr.microsoft.com/playwright` image; keep its tag in step with the `playwright-core` version in `package.json`.
 
+To release, bump `version` in `package.json` and `VERSION` in `src/barnacle.js`, then push a `vX.Y.Z` tag. CI runs the tests and publishes the minified `barnacle.js`, `html2canvas.min.js` and a `SHA256SUMS` to this project's generic package registry as `barnacle/X.Y.Z`. pop pins a version from there.
+
 Development happens on a private GitLab instance; [github.com/shedrachokonofua/barnacle](https://github.com/shedrachokonofua/barnacle) is a read-only mirror.

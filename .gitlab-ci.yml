@@ -1,5 +1,8 @@
 # The image tag must match the playwright-core version pinned in package.json.
+stages: [test, release]
+
 test:
+  stage: test
   image: mcr.microsoft.com/playwright:v1.65.2-noble
   variables:
     npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -13,3 +16,35 @@ test:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+# A tag vX.Y.Z publishes the minified widget and html2canvas to this project's
+# generic package registry, where pop's build fetches them by version and
+# sha256 (pop: crates/pop-resolve/barnacle.toml):
+#   $CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/barnacle/X.Y.Z/{barnacle.js,html2canvas.min.js}
+# Packages are immutable: a published version is never overwritten.
+release:
+  stage: release
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  needs: [test]
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - VERSION="${CI_COMMIT_TAG#v}"
+    - test "$(node -p 'require("./package.json").version')" = "$VERSION" || { echo "package.json version != tag $CI_COMMIT_TAG"; exit 1; }
+    - grep -q "VERSION = '$VERSION'" src/barnacle.js || { echo "src/barnacle.js VERSION != tag $CI_COMMIT_TAG"; exit 1; }
+    - mkdir -p release
+    - npx -y esbuild@0.24 src/barnacle.js --minify --legal-comments=inline --log-level=warning --outfile=release/barnacle.js
+    - cp vendor/html2canvas.min.js release/html2canvas.min.js
+    - (cd release && sha256sum barnacle.js html2canvas.min.js | tee SHA256SUMS)
+    - BASE="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/barnacle/$VERSION"
+    - |
+      if curl -sfI -H "JOB-TOKEN: $CI_JOB_TOKEN" "$BASE/barnacle.js" >/dev/null; then
+        echo "barnacle $VERSION is already published; bump the version instead"; exit 1
+      fi
+      for f in barnacle.js html2canvas.min.js SHA256SUMS; do
+        curl --fail-with-body -sS -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "release/$f" "$BASE/$f" >/dev/null
+        echo "published $BASE/$f"
+      done
+  artifacts:
+    paths: [release/]
