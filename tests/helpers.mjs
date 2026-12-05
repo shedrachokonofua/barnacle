@@ -86,7 +86,7 @@ export async function send(p, opts = {}) {
     const r = await Barnacle.send();
     return {
       ok: r.ok, results: r.results.map((x) => ({ ok: x.ok, msg: x.msg })), error: r.error,
-      report: got && got.report, markdown: got && got.files.markdown, dom: got && got.files.dom,
+      report: got && JSON.parse(JSON.stringify(got.report)), markdown: got && got.files.markdown, dom: got && got.files.dom,
       marks: got ? got.files.marks.map((m) => m.name) : [], screenshotBytes: got && got.files.screenshot ? got.files.screenshot.size : 0,
     };
   }, opts);
@@ -94,4 +94,4 @@ export async function send(p, opts = {}) {
   return out;
 }
 /** Barnacle.report(), validated. */
-export async function report(p) { return validate(await p.evaluate(() => Barnacle.report())); }
+export async function report(p) { return validate(await p.evaluate(() => JSON.parse(JSON.stringify(Barnacle.report())))); }

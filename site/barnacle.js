@@ -36,10 +36,13 @@
     meta: null,                // object or () => object, copied into report.meta
     user: null,                // object or () => object, copied into report.user
     onSend: null,              // (report, results) => void, after every send attempt
+    turmericUrl: null,         // base URL of your turmeric app; adds report.turmeric.url (replay link)
+    context: null,             // object or () => object, copied (size-capped) into report.context
   };
   if (ds.hotkey) cfg.hotkey = ds.hotkey;
   if (ds.screenshot) cfg.screenshot = ds.screenshot;
   if (ds.launcher === 'false') cfg.launcher = false;
+  if (ds.turmericUrl) cfg.turmericUrl = ds.turmericUrl;
   const attrDests = [];
   if (ds.pop) attrDests.push({ type: 'pop', url: ds.pop });
   if (ds.webhook) attrDests.push({ type: 'webhook', url: ds.webhook });
@@ -71,6 +74,18 @@
       for (const k of [...url.searchParams.keys()]) if (cfg.redactParams.test(k)) url.searchParams.set(k, '[redacted]');
       return trunc(url.href, 500);
     } catch { return trunc(String(u), 500); }
+  }
+
+  // W3C traceparent ("00-<32 hex trace id>-<16 hex span id>-<flags>"), as set by tracing SDKs like turmeric's.
+  const TRACEPARENT = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/;
+  const traceId = (v) => { const m = TRACEPARENT.exec(String(v).trim()); return m ? m[1] : undefined; };
+  // Trace id from fetch headers in any init form: Headers, [[k, v]] or a plain object. No work when there are none.
+  function traceOf(h) {
+    if (!h) return undefined;
+    if (h instanceof Headers) return traceId(h.get('traceparent'));
+    if (Array.isArray(h)) { const p = h.find((x) => x && String(x[0]).toLowerCase() === 'traceparent'); return p && traceId(p[1]); }
+    for (const k in h) if (k.length === 11 && k.toLowerCase() === 'traceparent') return traceId(h[k]);
+    return undefined;
   }
 
   // Safe, bounded serialization of console arguments.
@@ -130,6 +145,8 @@
     const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
     const url = typeof input === 'string' ? input : (input && input.url) || String(input);
     const e = { time: now(), type: 'fetch', method, url: redactUrl(url) };
+    const trace = traceOf(init && init.headers) || (input && traceOf(input.headers));
+    if (trace) e.traceId = trace;
     const start = performance.now();
     push(buf.network, e);
     return nativeFetch(input, init).then((res) => {
@@ -144,7 +161,11 @@
     });
   };
   {
-    const XP = XMLHttpRequest.prototype, open = XP.open, send = XP.send;
+    const XP = XMLHttpRequest.prototype, open = XP.open, send = XP.send, setHeader = XP.setRequestHeader;
+    XP.setRequestHeader = function (k, v) {
+      if (this.__barnacle && String(k).length === 11 && String(k).toLowerCase() === 'traceparent') { const t = traceId(v); if (t) this.__barnacle.traceId = t; }
+      return setHeader.apply(this, arguments);
+    };
     XP.open = function (m, u) { this.__barnacle = { type: 'xhr', method: String(m).toUpperCase(), url: redactUrl(String(u)) }; return open.apply(this, arguments); };
     XP.send = function () {
       const e = this.__barnacle;
@@ -986,6 +1007,29 @@ textarea:focus{border-color:#3b82f6}
     };
   }
 
+  // turmeric (self-hosted analytics and session replay), when its SDK is on the page: window.turmeric is a function
+  // with .ready (Promise<instance>) and .instance. Nothing here depends on it.
+  const turmeric = () => safe(() => window.turmeric.instance, null);
+  async function turmericReady() {
+    const t = safe(() => window.turmeric, null);
+    if (!t || t.instance || !t.ready) return;
+    await Promise.race([Promise.resolve(t.ready).catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
+  }
+  function turmericInfo() {
+    const t = turmeric();
+    if (!t) return undefined;
+    const sessionId = safe(() => String(t.getSessionId() || '') || undefined), distinctId = safe(() => String(t.getDistinctId() || '') || undefined);
+    if (!sessionId && !distinctId) return undefined;
+    const base = cfg.turmericUrl && String(cfg.turmericUrl).replace(/\/+$/, '');
+    return { sessionId, distinctId, url: sessionId && base ? `${base}/app/sessions/${encodeURIComponent(sessionId)}` : undefined };
+  }
+  function turmericCapture(report) {
+    const t = turmeric();
+    if (!t) return;
+    const kinds = [...new Set(report.annotations.map((a) => a.kind))];
+    safe(() => Promise.resolve(t.capture('feedback_submitted', { reportId: report.id, marks: report.annotations.length, kinds, url: report.page.url })).catch(() => {}));
+  }
+
   // The report without screenshot/dom metadata (send() adds those). See docs/report-format.md.
   function buildReport() {
     let meta, user;
@@ -1004,13 +1048,16 @@ textarea:focus{border-color:#3b82f6}
       breadcrumbs: buf.breadcrumbs.slice(),
       performance: performanceInfo(),
       storage: storageInfo(),
+      turmeric: turmericInfo(),
       meta, user,
     };
   }
 
   function markdown(r) {
     const here = redactUrl(currentUrl());
-    const L = [`# Feedback: ${r.page.title || r.page.url}`, r.page.url, `${r.createdAt} · ${r.environment.viewport.width}×${r.environment.viewport.height} · ${r.environment.userAgent}`, ''];
+    const L = [`# Feedback: ${r.page.title || r.page.url}`, r.page.url, `${r.createdAt} · ${r.environment.viewport.width}×${r.environment.viewport.height} · ${r.environment.userAgent}`];
+    if (r.turmeric && r.turmeric.sessionId) L.push(`Replay: ${r.turmeric.url || 'turmeric session ' + r.turmeric.sessionId}`);
+    L.push('');
     if (r.notes) L.push(r.notes, '');
     for (const a of r.annotations) {
       L.push(`## ${a.n}. ${a.kind[0].toUpperCase() + a.kind.slice(1)} (${a.tool})`, a.comment || '_no comment_');
@@ -1027,7 +1074,7 @@ textarea:focus{border-color:#3b82f6}
     const failed = r.network.filter((n) => n.ok === false || n.error);
     L.push('---', countsLine(captureCounts(r.errors, r.console, r.network)));
     for (const e of r.errors.slice(-5)) L.push(`- ${e.type}: ${trunc(e.message || e.url, 200)}`);
-    for (const n of failed.slice(-5)) L.push(`- ${n.method} ${n.url} → ${n.status || n.error}`);
+    for (const n of failed.slice(-5)) L.push(`- ${n.method} ${n.url} → ${n.status || n.error}${n.traceId ? ` (trace ${n.traceId})` : ''}`);
     return L.join('\n');
   }
 
@@ -1240,6 +1287,7 @@ textarea:focus{border-color:#3b82f6}
   };
 
   async function capture() {
+    await turmericReady();
     const report = buildReport();
     const here = S.annotations.filter((a) => a.url === currentUrl());
     let screenshot = null, marks = [];
@@ -1294,7 +1342,7 @@ textarea:focus{border-color:#3b82f6}
         }
         const ok = results.every((r) => r.ok);
         ui.status = { cls: ok ? 'ok' : 'err', text: results.map((r) => `${r.ok ? '✓' : '✗'} ${destLabel(r.d)}: ${r.msg}`).join('\n') };
-        if (ok) { S.annotations = []; S.notes = ''; save(); toast('Feedback sent ✓'); }
+        if (ok) { turmericCapture(bundle.report); S.annotations = []; S.notes = ''; save(); toast('Feedback sent ✓'); }
         if (cfg.onSend) try { cfg.onSend(bundle.report, results); } catch {}
         return { ok, results, report: bundle.report };
       } catch (e) {

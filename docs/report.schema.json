@@ -50,6 +50,15 @@
         "error": { "type": "string" }
       }
     },
+    "turmeric": {
+      "type": "object",
+      "description": "Present when the turmeric SDK (window.turmeric) is on the page at send time.",
+      "properties": {
+        "sessionId": { "type": "string", "description": "turmeric session id." },
+        "distinctId": { "type": "string", "description": "turmeric distinct (user) id." },
+        "url": { "type": "string", "description": "Replay link: `${turmericUrl}/app/sessions/${sessionId}`. Only when the turmericUrl option is set." }
+      }
+    },
     "meta": { "description": "Whatever the `meta` option returned, or null." },
     "user": { "description": "Whatever the `user` option returned, or null." }
   },
@@ -192,7 +201,8 @@
         "opaque": { "type": "boolean", "description": "no-cors response: status unknown." },
         "duration": { "type": "integer", "description": "Milliseconds." },
         "body": { "type": "string", "description": "Up to 2 KB of the response body of a failed request." },
-        "error": { "type": "string", "description": "Network failure or abort." }
+        "error": { "type": "string", "description": "Network failure or abort." },
+        "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "W3C trace id from the request's traceparent header (set by tracing SDKs such as turmeric's)." }
       }
     },
     "breadcrumb": {
