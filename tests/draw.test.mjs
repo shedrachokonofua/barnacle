@@ -143,3 +143,47 @@ test('console, errors, network and breadcrumbs are recorded', async () => {
   assert.deepEqual(r.breadcrumbs.map((b) => [b.type, b.selector]), [['click', '#save']]);
   await p.waitForFunction(() => Barnacle.report().network.find((n) => n.status === 404 && n.body));
 });
+
+test('pick mode: no hover highlight while a comment is open or over our own UI; a page click only saves the comment', async () => {
+  const p = await fresh();
+  await p.evaluate(() => { window.__clicks = 0; document.addEventListener('click', () => window.__clicks++); });
+  const hover = () => p.evaluate(() => document.querySelector('barnacle-feedback').shadowRoot.querySelector('.hover').style.display);
+  const editor = () => p.evaluate(() => !!document.querySelector('barnacle-feedback').shadowRoot.querySelector('.editor'));
+  const [x, y] = await center(p, '#c1');
+  const cards = await p.locator('.cards').boundingBox();
+  await p.keyboard.press('e'); await p.mouse.move(x, y);
+  await p.waitForFunction(() => document.querySelector('barnacle-feedback').shadowRoot.querySelector('.hover').style.display === 'block');
+  await p.mouse.click(x, y);
+  assert.equal(await editor(), true);
+  assert.equal(await hover(), 'none', 'picking hides the highlight');
+  // moving across the container's padding must not highlight the parent
+  await p.mouse.move(cards.x + 4, cards.y + 4, { steps: 5 });
+  await p.mouse.move(x + 20, y + 10, { steps: 5 });
+  assert.equal(await hover(), 'none');
+  // arrow keys must not act on a stale highlight
+  await p.keyboard.press('Escape'); // cancels the empty new mark and closes the editor
+  assert.equal(await editor(), false);
+  // restored once the editor is gone
+  await p.mouse.move(x, y + 1); await p.mouse.move(x + 2, y + 3);
+  await p.waitForFunction(() => document.querySelector('barnacle-feedback').shadowRoot.querySelector('.hover').style.display === 'block');
+  // over our own toolbar: hidden
+  const bar = await p.evaluate(() => { const r = document.querySelector('barnacle-feedback').shadowRoot.querySelector('.bar').getBoundingClientRect(); return [r.left + 5, r.top + r.height / 2]; });
+  await p.mouse.move(...bar, { steps: 4 });
+  assert.equal(await hover(), 'none');
+  await p.keyboard.press('ArrowUp');
+  assert.equal(await hover(), 'none');
+  // second pick: a click on the page while the editor is open saves it and is swallowed
+  await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('barnacle-feedback').shadowRoot.querySelector('.hover').style.display === 'block');
+  await p.mouse.click(x, y);
+  await p.keyboard.type('first');
+  const [x3, y3] = await center(p, '#c3');
+  await p.mouse.click(x3, y3);
+  assert.equal(await editor(), false, 'editor closed by the click');
+  const r = await report(p);
+  assert.deepEqual(r.annotations.map((a) => [a.comment, a.targets.primary.selector]), [['first', '#c1']], 'no new pick');
+  assert.equal(await p.evaluate(() => window.__clicks), 0, 'the page saw no click');
+  assert.equal(await hover(), 'none');
+  // and picking works again afterwards
+  await p.mouse.move(x3, y3, { steps: 3 });
+  await p.waitForFunction(() => document.querySelector('barnacle-feedback').shadowRoot.querySelector('.hover').style.display === 'block');
+});

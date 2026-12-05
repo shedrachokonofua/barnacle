@@ -662,13 +662,16 @@ textarea:focus{border-color:#3b82f6}
     ui.hover.firstChild.textContent = (comp ? `<${comp}> ` : '') + cssPath(el).split(' > ').slice(-2).join(' > ') + `  ${Math.round(r.width)}×${Math.round(r.height)}`;
   }
   let hoverFrame = 0, hoverPt = null;
+  const clearHover = () => { S.hover = null; hoverPt = null; ui.hover.style.display = 'none'; };
+  // No highlight while a comment is being written, nor while the pointer is over our own UI.
   addEventListener('pointermove', (e) => {
-    if (!picking() || isOurs(e)) return;
+    if (!picking()) return;
+    if (S.editing || isOurs(e)) { if (S.hover || hoverPt) clearHover(); return; }
     hoverPt = [e.clientX, e.clientY];
     if (hoverFrame) return;
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0;
-      if (!picking() || !hoverPt) return;
+      if (!picking() || S.editing || !hoverPt) return;
       const el = deepAt(hoverPt[0], hoverPt[1]);
       if (S.hover && S.hover.base === el) return;
       S.hover = { base: el, el };
@@ -681,6 +684,7 @@ textarea:focus{border-color:#3b82f6}
   addEventListener('click', (e) => {
     if (!picking() || isOurs(e)) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    if (S.editing) { closeEditor(); return; } // like drawing: the first click only saves the open comment
     const at = deepAt(e.clientX, e.clientY);
     const el = S.hover && S.hover.base === at ? S.hover.el : at;
     if (!el || el === document.documentElement) return;
@@ -699,7 +703,7 @@ textarea:focus{border-color:#3b82f6}
     const hk = parseHotkey(cfg.hotkey);
     if (e.code === hk.code && e.altKey === hk.alt && e.shiftKey === hk.shift && e.ctrlKey === hk.ctrl && e.metaKey === hk.meta) { e.preventDefault(); api.toggle(); return; }
     if (!S.open || isOurs(e) || isTyping(e.composedPath()[0])) return;
-    if (picking() && S.hover && S.hover.el && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    if (picking() && !S.editing && S.hover && S.hover.el && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       const cur = S.hover.el;
       if (e.key === 'ArrowUp' && cur.parentElement && cur.parentElement !== document.documentElement) S.hover.el = cur.parentElement;
@@ -733,7 +737,7 @@ textarea:focus{border-color:#3b82f6}
     if (!ui.ready) return;
     ui.capture.style.display = S.open && !S.busy && DRAW_TOOLS.includes(S.tool) ? 'block' : 'none';
     ui.capture.style.cursor = S.tool === 'pin' ? 'copy' : 'crosshair';
-    if (!picking()) ui.hover.style.display = 'none';
+    if (!picking() || S.editing) clearHover();
     renderShapes();
     renderChrome();
   }
