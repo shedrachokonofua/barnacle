@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "generator": "barnacle",
-  "version": "0.3.1",
-  "id": "e917c113-22a6-4f1c-946a-af0f83dfcaeb",
-  "createdAt": "2026-12-05T16:53:31.521Z",
+  "version": "0.3.2",
+  "id": "294bd4fb-49cd-403c-8ab8-9b88c6a9a6b3",
+  "createdAt": "2026-12-05T17:40:38.278Z",
   "notes": "Overview page pass before the Q1 launch. AOV bug is the blocker.",
   "page": {
     "url": "http://127.0.0.1:8888/demo.html",
@@ -18,14 +18,14 @@
   "annotations": [
     {
       "n": 1,
-      "id": "69113c77-0937-4ff6-b61b-13cb81065e74",
+      "id": "03413c52-0190-4a22-bde9-53fc8f566a6f",
       "tool": "box",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Avg. order shows $NaN after \"Refresh data\"",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T16:53:29.904Z",
+      "createdAt": "2026-12-05T17:40:35.542Z",
       "geometry": {
         "x": 829,
         "y": 94,
@@ -163,14 +163,14 @@
     },
     {
       "n": 2,
-      "id": "1cf3b3e7-813e-4655-8e99-d37810c4d58b",
+      "id": "b317c35f-ef3b-4112-b397-75479191d207",
       "tool": "arrow",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Failed orders need a retry action",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T16:53:30.117Z",
+      "createdAt": "2026-12-05T17:40:35.941Z",
       "geometry": {
         "x1": 1201,
         "y1": 786,
@@ -269,14 +269,14 @@
     },
     {
       "n": 3,
-      "id": "70299ac7-8b23-43b2-b7ff-381de4b6e0e5",
+      "id": "d48e720d-a6c8-44f1-9bf4-98086960adb5",
       "tool": "pen",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Label the peak (Black Friday)",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T16:53:30.803Z",
+      "createdAt": "2026-12-05T17:40:37.276Z",
       "geometry": {
         "points": [
           [
@@ -514,14 +514,14 @@
     },
     {
       "n": 4,
-      "id": "80ed2fa7-a4f7-4e80-acaf-537e208ab601",
+      "id": "597457cc-dcdd-42bb-9b67-8bb61bd5dc2d",
       "tool": "element",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Export throws (see errors)",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-05T16:53:30.982Z",
+      "createdAt": "2026-12-05T17:40:37.592Z",
       "geometry": {
         "x": 1180,
         "y": 34,
@@ -649,7 +649,7 @@
     "connection": {
       "effectiveType": "4g",
       "rtt": 50,
-      "downlink": 1.55
+      "downlink": 1.45
     },
     "deviceMemory": 32,
     "cores": 12,
@@ -657,7 +657,7 @@
   },
   "errors": [
     {
-      "time": "2026-12-05T16:53:29.449Z",
+      "time": "2026-12-05T17:40:34.889Z",
       "type": "error",
       "message": "Uncaught TypeError: Cannot read properties of undefined (reading 'rows')",
       "source": "http://127.0.0.1:8888/demo.html",
@@ -668,18 +668,18 @@
   ],
   "console": [
     {
-      "time": "2026-12-05T16:53:29.406Z",
+      "time": "2026-12-05T17:40:34.796Z",
       "level": "error",
       "message": "aov: division by zero {orders: 0, revenue: 84210}"
     }
   ],
   "network": [
     {
-      "time": "2026-12-05T16:53:29.405Z",
+      "time": "2026-12-05T17:40:34.795Z",
       "type": "fetch",
       "method": "GET",
       "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
-      "duration": 22,
+      "duration": 42,
       "status": 404,
       "ok": false,
       "body": "{\"error\":\"not found\"}"
@@ -687,13 +687,13 @@
   ],
   "breadcrumbs": [
     {
-      "time": "2026-12-05T16:53:29.405Z",
+      "time": "2026-12-05T17:40:34.794Z",
       "type": "click",
       "selector": "#refresh",
       "text": "Refresh data"
     },
     {
-      "time": "2026-12-05T16:53:29.436Z",
+      "time": "2026-12-05T17:40:34.859Z",
       "type": "click",
       "selector": "#export",
       "text": "Export CSV"
@@ -703,22 +703,26 @@
     "navigation": {
       "type": "reload",
       "ttfb": 1,
-      "domContentLoaded": 9,
-      "load": 10,
+      "domContentLoaded": 12,
+      "load": 12,
       "transferSize": 8448
     },
     "vitals": {
-      "lcp": 36
+      "cls": 0.02,
+      "lcp": 36,
+      "inp": 48,
+      "inpEvent": "pointerdown",
+      "inpTarget": "#refresh"
     },
     "memory": {
-      "usedMB": 5.3,
+      "usedMB": 5.4,
       "limitMB": 4192
     },
     "resources": 2,
     "slowest": [
       {
         "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
-        "ms": 1,
+        "ms": 2,
         "type": "fetch"
       },
       {
@@ -727,7 +731,7 @@
         "type": "script"
       }
     ],
-    "uptimeMs": 2689
+    "uptimeMs": 4089
   },
   "storage": {
     "localStorage": {},

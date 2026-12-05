@@ -151,7 +151,7 @@ Options can be set with a global defined before the script, with `data-*` attrib
 |---|---|---|
 | `destinations` | The `feedback` pop form next to `barnacle.js` | Where reports go. See [Destinations](#destinations) |
 | `hotkey` | `'alt+shift+f'` | Toggle shortcut: any of `alt`, `shift`, `ctrl`, `meta`/`cmd` plus a letter, digit or F-key |
-| `launcher` | `true` | Show the **Feedback** button. If `false`, open with the hotkey or `Barnacle.open()` |
+| `launcher` | `true` | Show the **Feedback** tab on the edge of the window. Drag it along an edge or to the other side (remembered per site); it steps aside when the page has a link, button or field under it. If `false`, open with the hotkey or `Barnacle.open()` |
 | `screenshot` | `'dom'` | `'dom'`: render the full page with html2canvas, no prompt. `'tab'`: screen capture of the visible area, pixel-accurate, asks for permission. `'off'` |
 | `domSnapshot` | `true` | Include `dom.html` |
 | `captureConsole` | `true` | Record console calls |

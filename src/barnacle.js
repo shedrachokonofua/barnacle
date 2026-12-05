@@ -9,14 +9,14 @@
   'use strict';
   if (window.Barnacle && window.Barnacle.version) return;
 
-  const VERSION = '0.3.1';
+  const VERSION = '0.3.2';
   const SCHEMA = 1;
   const script = document.currentScript;
   const scriptURL = script && script.src ? new URL(script.src, location.href) : null;
   const BASE = scriptURL ? scriptURL.href.replace(/[^/]*([?#].*)?$/, '') : '';
   const ds = (script && script.dataset) || {};
   const nativeFetch = window.fetch.bind(window);
-  const KEY = { draft: 'barnacle:draft:1', bar: 'barnacle:bar', open: 'barnacle:open' };
+  const KEY = { draft: 'barnacle:draft:1', bar: 'barnacle:bar', open: 'barnacle:open', tab: 'barnacle:tab' };
 
   // ---------------------------------------------------------------- config
   const cfg = {
@@ -696,8 +696,16 @@ svg.shapes{position:absolute;left:0;top:0;overflow:visible;width:1px;height:1px}
 .primary{background:#2563eb!important;color:#fff!important;padding:0 12px!important;font-weight:600}
 .primary:hover{background:#1d4ed8!important}
 .primary[disabled]{opacity:.5;cursor:default}
-.launch{right:18px;bottom:18px;display:flex;align-items:center;gap:6px;padding:9px 13px;cursor:pointer;font-weight:600;border-radius:999px}
-.launch:hover{background:#1f2937}
+.launch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;cursor:pointer;font-weight:600;font-size:12px;touch-action:none;user-select:none;transition:top .15s ease,transform .12s ease,opacity .12s ease;opacity:.88}
+.launch.r{border-radius:9px 0 0 9px;border-right:0}
+.launch.l{border-radius:0 9px 9px 0;border-left:0}
+.launch span.t{writing-mode:vertical-rl;transform:rotate(180deg);letter-spacing:.02em}
+.launch.l span.t{transform:none}
+.launch:hover,.launch.drag{background:#1f2937;opacity:1}
+.launch.r:hover{transform:translateX(-2px)}
+.launch.l:hover{transform:translateX(2px)}
+.launch.drag{transition:none;cursor:grabbing}
+.launch .cnt{margin:0}
 .editor{position:absolute;width:300px;padding:10px;pointer-events:auto;color:#e5e7eb;background:#111827;border:1px solid #374151;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.4);font-size:13px}
 textarea{width:100%;min-height:70px;resize:vertical;background:#0b1220;color:#f3f4f6;border:1px solid #374151;border-radius:8px;padding:8px;font-size:13px;outline:none}
 textarea:focus{border-color:#3b82f6}
@@ -983,8 +991,12 @@ textarea:focus{border-color:#3b82f6}
     const notesFocus = focused && focused.classList.contains('notes') ? [focused.selectionStart, focused.selectionEnd] : null;
     c.textContent = '';
     if (!S.open) {
-      if (cfg.launcher) c.append(h('div', { class: 'ui launch', title: `Feedback (${cfg.hotkey})`, onclick: () => api.open() },
-        icon('chat'), h('span', {}, 'Feedback'), S.annotations.length ? h('span', { class: 'cnt' }, String(S.annotations.length)) : null));
+      if (cfg.launcher) {
+        const tab = h('div', { class: 'ui launch', role: 'button', tabindex: '0', title: `Feedback (${cfg.hotkey}) · drag to move`, 'aria-label': 'Feedback' },
+          icon('chat'), h('span', { class: 't' }, 'Feedback'), S.annotations.length ? h('span', { class: 'cnt' }, String(S.annotations.length)) : null);
+        c.append(tab);
+        launcherTab(tab);
+      }
       return;
     }
     const btn = (k, title, on, onclick, ...extra) => h('button', { class: on ? 'on' : '', title, onclick }, icon(k), ...extra);
@@ -1069,6 +1081,68 @@ textarea:focus{border-color:#3b82f6}
     grip.addEventListener('dblclick', () => { safe(() => localStorage.removeItem(KEY.bar)); renderChrome(); });
   }
   addEventListener('resize', () => { if (ui.ready && S.open) { const bar = ui.chrome.querySelector('.bar'); if (bar) placeBar(bar, barPos()); placePanel(); } });
+
+  // ----- launcher: a tab on the right (or left) edge, out of the corners where pages put their own buttons.
+  // Drag it along or across to the other edge; it remembers where. It moves aside when the page puts a link,
+  // button or field under it, and goes back when that clears.
+  const tabPos = () => { const t = safe(() => JSON.parse(localStorage.getItem(KEY.tab) || 'null'), null); return t && (t.side === 'left' || t.side === 'right') && t.y >= 0 && t.y <= 1 ? t : { side: 'right', y: 0.62 }; };
+  const INTERACTIVE = 'a[href],button,input,select,textarea,label,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[contenteditable=""],[contenteditable=true],[tabindex]:not([tabindex="-1"])';
+  function blocks(xs, y0, y1) {
+    const ys = []; // every 12px, edge to edge: a short button can't hide between samples
+    for (let y = y0; y < y1; y += 12) ys.push(y);
+    ys.push(y1 - 1);
+    for (const y of ys) for (const x of xs) {
+      const el = deepAt(x, y);
+      if (el && el !== document.body && safe(() => el.closest(INTERACTIVE), null)) return true;
+    }
+    return false;
+  }
+  function placeTab(tab, pos, dodge) {
+    const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight; // inside the scrollbar
+    const hh = tab.offsetHeight, w = tab.offsetWidth, right = pos.side === 'right';
+    tab.classList.toggle('r', right); tab.classList.toggle('l', !right);
+    const clamp = (t) => Math.max(8, Math.min(t, vh - hh - 8));
+    let top = clamp(pos.y * vh - hh / 2);
+    if (dodge) {
+      const xs = right ? [vw - 6, vw - w + 6] : [6, w - 6];
+      if (blocks(xs, top, top + hh)) {
+        let best = null;
+        for (let d = 24; d < vh && best == null; d += 24) for (const t of [top - d, top + d]) if (t === clamp(t) && !blocks(xs, t, t + hh)) { best = t; break; }
+        if (best != null) top = best;
+      }
+    }
+    Object.assign(tab.style, { top: top + 'px', bottom: 'auto', left: right ? 'auto' : '0', right: right ? (innerWidth - vw) + 'px' : 'auto' });
+  }
+  let tabTimer = 0;
+  function launcherTab(tab) {
+    placeTab(tab, tabPos(), true);
+    clearInterval(tabTimer);
+    tabTimer = setInterval(() => { if (tab.isConnected && !tab.classList.contains('drag')) placeTab(tab, tabPos(), true); else if (!tab.isConnected) clearInterval(tabTimer); }, 1500);
+    let start = null;
+    tab.addEventListener('pointerdown', (e) => { if (e.button === 0) { start = [e.clientX, e.clientY]; tab.setPointerCapture(e.pointerId); } });
+    tab.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      if (!tab.classList.contains('drag') && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      tab.classList.add('drag');
+      placeTab(tab, { side: e.clientX < innerWidth / 2 ? 'left' : 'right', y: e.clientY / innerHeight }, false);
+    });
+    const end = (e, cancel) => {
+      if (!start) return;
+      start = null;
+      if (!tab.classList.contains('drag')) { if (!cancel) api.open(); return; }
+      tab.classList.remove('drag');
+      const pos = { side: e.clientX < innerWidth / 2 ? 'left' : 'right', y: +Math.max(0, Math.min(1, e.clientY / innerHeight)).toFixed(3) };
+      safe(() => localStorage.setItem(KEY.tab, JSON.stringify(pos)));
+      placeTab(tab, pos, true);
+    };
+    tab.addEventListener('pointerup', (e) => end(e));
+    tab.addEventListener('pointercancel', (e) => end(e, true));
+    tab.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.open(); } });
+  }
+  let tabFrame = 0;
+  const retab = () => { if (tabFrame || S.open || !ui.ready) return; tabFrame = requestAnimationFrame(() => { tabFrame = 0; const t = ui.chrome.querySelector('.launch'); if (t && !t.classList.contains('drag')) placeTab(t, tabPos(), true); }); };
+  addEventListener('resize', retab);
+  addEventListener('scroll', retab, { capture: true, passive: true });
 
   // The same three numbers in the panel and the markdown summary.
   function captureCounts(errors, consoleEntries, network) {

@@ -1,6 +1,6 @@
 # Feedback: Tidepool · Overview
 http://127.0.0.1:8888/demo.html
-2026-12-05T16:53:31.521Z · 1440×900 · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+2026-12-05T17:40:38.278Z · 1440×900 · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
 
 Overview page pass before the Q1 launch. AOV bug is the blocker.
 
