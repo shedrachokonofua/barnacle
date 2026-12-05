@@ -59,6 +59,16 @@ test('slowest interaction is kept as performance.vitals.inp', async () => {
   assert.match(v.inpEvent, /^(click|pointerdown|pointerup|mousedown|mouseup)$/);
 });
 
+test('interactions with the barnacle UI do not count towards INP', async () => {
+  const p = await e.page('/fixtures/basic.html');
+  await open(p);
+  await p.evaluate(() => { const o = new MutationObserver(() => { const t = performance.now(); while (performance.now() - t < 100); }); o.observe(document.querySelector('barnacle-feedback').shadowRoot, { subtree: true, childList: true }); });
+  const tool = await p.evaluate(() => { const r = [...document.querySelector('barnacle-feedback').shadowRoot.querySelectorAll('.bar button')].find((b) => b.title.startsWith('Comment pin')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await p.mouse.click(...tool); // each click re-renders the toolbar, and the observer above makes that take 100 ms
+  await p.mouse.click(...tool);
+  assert.equal((await report(p)).performance.vitals.inp, undefined);
+});
+
 test('WebSocket opens, closes and failures are recorded as network entries', async () => {
   const p = await e.page('/fixtures/basic.html');
   const ws = e.origin.replace('http', 'ws');

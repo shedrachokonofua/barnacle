@@ -36,6 +36,20 @@ test('page.state: focus is dropped when the page itself was clicked elsewhere', 
   assert.ok(!('focused' in st));
 });
 
+test('page.state: focus inside barnacle itself is never reported', async () => {
+  const p = await e.page('/fixtures/basic.html');
+  await open(p);
+  await p.keyboard.press('v');
+  await p.click('#q');
+  await p.evaluate(() => { Barnacle.open(); });
+  await p.evaluate(() => { const rt = document.querySelector('barnacle-feedback').shadowRoot; [...rt.querySelectorAll('.bar button')].find((b) => b.title === 'Items & send').click(); rt.querySelector('.notes').focus(); });
+  assert.equal(await p.evaluate(() => document.activeElement.localName), 'barnacle-feedback');
+  assert.equal((await send(p)).report.page.state.focused, '#q', 'falls back to the last focused page element');
+  await p.mouse.click(5, 700);
+  await p.evaluate(() => document.querySelector('barnacle-feedback').shadowRoot.querySelector('.notes').focus());
+  assert.ok(!('focused' in (await send(p)).report.page.state));
+});
+
 test('page.state: viewport width decides the matched breakpoints', async () => {
   const p = await e.page('/fixtures/basic.html', { viewport: { width: 800, height: 600 } });
   const st = (await send(p)).report.page.state;

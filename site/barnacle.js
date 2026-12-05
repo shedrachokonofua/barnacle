@@ -254,12 +254,12 @@
   // INP-like: the slowest interaction (click, key or tap) so far, with its target kept weakly until the report is built.
   let inpTarget = null;
   observe('event', (es) => {
-    for (const e of es) if (e.interactionId && e.duration > (buf.vitals.inp || 0)) { buf.vitals.inp = e.duration; buf.vitals.inpEvent = e.name; inpTarget = e.target ? new WeakRef(e.target) : null; }
+    for (const e of es) if (e.interactionId && e.duration > (buf.vitals.inp || 0) && !(host && e.target === host)) { buf.vitals.inp = e.duration; buf.vitals.inpEvent = e.name; inpTarget = e.target ? new WeakRef(e.target) : null; }
   }, { durationThreshold: 40 });
 
   // Last focused page element: the page loses focus to barnacle's overlay as soon as someone draws.
   let focusRef = null, ownDown = false;
-  addEventListener('pointerdown', (e) => { ownDown = !!isOurs(e); }, true);
+  addEventListener('pointerdown', (e) => { ownDown = !!isOurs(e); if (!ownDown) focusRef = null; }, true); // a focusable target gets focusin right after
   addEventListener('focusin', (e) => { const t = e.composedPath()[0]; if (!isOurs(e) && t instanceof Element) focusRef = new WeakRef(t); }, true);
   addEventListener('focusout', (e) => { if (!ownDown && e.relatedTarget !== host && !isOurs(e)) focusRef = null; }, true);
 
@@ -1116,7 +1116,7 @@ textarea:focus{border-color:#3b82f6}
   // ----- page state at send time (all of it is computed here, never on the hot path)
   const activeElement = () => {
     let a = document.activeElement;
-    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+    while (a && a !== host && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; // not into our own UI
     const ok = (x) => x && x.isConnected && x !== host && x !== document.body && x !== document.documentElement;
     return ok(a) ? a : (a = focusRef && focusRef.deref(), ok(a) ? a : null);
   };
