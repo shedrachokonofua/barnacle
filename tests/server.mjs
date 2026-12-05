@@ -3,6 +3,7 @@
 //
 //   node tests/server.mjs [port]     # default 8888
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +33,15 @@ export async function startServer(port = 0) {
     const f = await file(fx ? FIXTURES : SITE, fx ? url.pathname.slice(10) : url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
     if (!f) return send(404, 'not found');
     send(200, f.body, f.type, { 'access-control-allow-origin': '*' });
+  });
+  // WebSocket echo-less endpoint: /ws accepts and answers the client's close frame, /ws/drop hangs up right after the handshake.
+  server.on('upgrade', (req, socket) => {
+    socket.on('error', () => {});
+    const key = req.headers['sec-websocket-key'];
+    const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write(['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Accept: ' + accept, '', ''].join('\r\n'));
+    if (req.url.startsWith('/ws/drop')) return void setTimeout(() => socket.destroy(), 20);
+    socket.on('data', () => { socket.end(Buffer.from([0x88, 2, 0x03, 0xe8])); }); // close frame, code 1000
   });
   await new Promise((r) => server.listen(port, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;

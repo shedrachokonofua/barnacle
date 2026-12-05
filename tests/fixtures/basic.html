@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Fixture page</title>
 <script src="/barnacle.js"></script>
+<link rel="stylesheet" href="/fixtures/basic.css">
 <style>
   body { margin: 0; font: 14px/1.4 sans-serif; }
   header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; }
@@ -11,10 +12,19 @@
   .card { width: 200px; height: 100px; border: 1px solid #999; padding: 8px; box-sizing: border-box; }
   form { padding: 20px; display: grid; gap: 6px; max-width: 320px; }
   .tall { height: 1600px; }
+  #c1 { color: rgb(10, 20, 30); }
+  @media (min-width: 600px) { .card { background: rgb(240, 240, 250); } }
+  @media (max-width: 900px) { #c1 { margin-top: 3px; } }
+  @media (min-width: 2000px) { #c1 { margin-top: 9px; } }
+  @media print { #c1 { color: black; } }
+  @supports (display: grid) { #c2 { outline: 1px solid rgb(1, 1, 1); } }
+  @supports (not-a-property: 1) { #c2 { outline: 5px solid rgb(2, 2, 2); } }
+  #scroller { height: 50px; overflow: auto; width: 200px; margin: 0 20px; }
+  #scroller div { height: 400px; }
 </style>
 </head>
 <body>
-<header><h1 id="title">Fixture</h1><button id="save" data-testid="save">Save</button></header>
+<header><h1 id="title">Fixture</h1><input id="q" placeholder="search"><button id="save" data-testid="save">Save</button></header>
 <section class="cards" data-testid="cards">
   <div class="card" id="c1">One</div><div class="card" id="c2">Two</div><div class="card" id="c3">Three</div>
 </section>
@@ -29,6 +39,8 @@
   <select name="plan"><option value="a">A</option><option value="b">B</option></select>
   <label><input type="checkbox" name="agree"> agree</label>
 </form>
+<div id="scroller"><div>scrolling</div></div>
+<p id="secret-para" data-barnacle-redact>top secret paragraph</p>
 <div class="tall"></div>
 </body>
 </html>
