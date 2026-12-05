@@ -190,11 +190,14 @@
 
   // ---------------------------------------------------------------- DOM context
   const redacted = (el) => safe(() => !!el.closest(cfg.redact), false);
+  // Fields whose value is never captured: hidden inputs (CSRF tokens and friends) and any input or textarea
+  // whose name or id looks like a secret (redactParams). Their markup stays, minus the value.
+  const secretField = (el) => (el.localName === 'input' || el.localName === 'textarea') && (el.type === 'hidden' || cfg.redactParams.test(el.name) || cfg.redactParams.test(el.id));
   const squash = (s) => (s || '').replace(/\s+/g, ' ').trim();
   // Visible text for descriptions (innerText respects layout, so only call it on demand).
   function textOf(el) {
-    if (redacted(el)) return '[redacted]';
-    return squash(el.innerText || el.textContent || (el.type === 'password' ? '' : el.value));
+    if (redacted(el) || secretField(el)) return '[redacted]';
+    return squash(el.innerText || el.textContent || el.value);
   }
   // Cheap text for breadcrumbs on every click: no layout, never input values.
   const quickText = (el) => (redacted(el) ? '[redacted]' : trunc(squash((el.textContent || '').slice(0, 200)), 80));
@@ -293,16 +296,21 @@
 
   const STYLE_KEYS = ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border', 'border-radius', 'opacity', 'visibility', 'overflow', 'z-index', 'transform', 'cursor', 'flex-direction', 'gap', 'justify-content', 'align-items'];
 
+  // Blanks redacted content in a detached clone (an element, document fragment or shadow root).
   function scrub(root) {
     const list = root.matches && root.matches(cfg.redact) ? [root] : [];
     list.push(...root.querySelectorAll(cfg.redact));
     for (const n of list) { n.removeAttribute('value'); if (n.localName !== 'input') n.textContent = '[redacted]'; }
+    const fields = root.matches && root.matches('input,textarea') ? [root] : [];
+    fields.push(...root.querySelectorAll('input,textarea'));
+    for (const f of fields) if (secretField(f)) { f.removeAttribute('value'); if (f.localName === 'textarea') f.textContent = ''; }
   }
+  const needsScrub = (el) => secretField(el) || !!el.querySelector(cfg.redact) || [...el.querySelectorAll('input,textarea')].some(secretField);
 
   function outer(el, max) {
     if (redacted(el)) return `<${el.localName}>[redacted]</${el.localName}>`;
     let html;
-    if (el.querySelector(cfg.redact)) { const c = el.cloneNode(true); scrub(c); html = c.outerHTML; } else html = el.outerHTML;
+    if (needsScrub(el)) { const c = el.cloneNode(true); scrub(c); html = c.outerHTML; } else html = el.outerHTML;
     return trunc(html, max);
   }
 
@@ -324,11 +332,12 @@
     d.role = el.getAttribute('role') || undefined;
     d.attributes = {};
     for (const a of el.attributes) if (a.name !== 'style' || a.value.length < 300) d.attributes[a.name] = trunc(a.value, 200);
-    if (redacted(el)) delete d.attributes.value;
+    const secret = redacted(el) || secretField(el);
+    if (secret) delete d.attributes.value;
     const cs = getComputedStyle(el);
     d.styles = {}; for (const k of STYLE_KEYS) d.styles[k] = cs.getPropertyValue(k);
     if ('value' in el && /^(input|textarea|select)$/.test(el.localName)) {
-      d.state = { value: redacted(el) ? '[redacted]' : trunc(el.value, 300), disabled: el.disabled, required: el.required, valid: el.validity ? el.validity.valid : undefined, message: el.validationMessage || undefined };
+      d.state = { value: secret ? '[redacted]' : trunc(el.value, 300), disabled: el.disabled, required: el.required, valid: el.validity ? el.validity.valid : undefined, message: el.validationMessage || undefined };
       if (el.type === 'checkbox' || el.type === 'radio') d.state.checked = el.checked;
     }
     if (el.hasAttribute('aria-expanded') || el.hasAttribute('aria-disabled') || el.hasAttribute('aria-invalid')) {
@@ -1105,30 +1114,72 @@ textarea:focus{border-color:#3b82f6}
     return out;
   }
 
+  // CSS text of constructable stylesheets as <style> elements (document.adoptedStyleSheets and shadow roots').
+  function adoptedStyles(doc, sheets) {
+    const out = [];
+    for (const sh of sheets) {
+      const css = safe(() => [...sh.cssRules].map((r) => r.cssText).join('\n'), '');
+      if (sh.disabled || !css) continue;
+      const st = doc.createElement('style');
+      st.setAttribute('data-barnacle-adopted', '');
+      if (sh.media.mediaText) st.setAttribute('media', sh.media.mediaText);
+      st.textContent = css.replace(/<\/style/gi, '<\\/style');
+      out.push(st);
+    }
+    return out;
+  }
+
+  // Copies state that cloning loses from `live` (an element or shadow root) into its clone `copy`, which has the
+  // same structure: form values, CSSOM-only rules, adopted stylesheets and open shadow roots (recursively, as
+  // serializable shadow roots collected in `roots`). Redactions are applied to each root once it is complete.
+  function mirror(doc, live, copy, adopted, roots) {
+    const L = live.querySelectorAll('*'), C = copy.querySelectorAll('*');
+    for (let i = 0; i < L.length && i < C.length; i++) {
+      const el = L[i], c = C[i];
+      switch (el.localName) {
+        case 'textarea': c.textContent = el.value; break;
+        case 'select': [...c.options].forEach((o, j) => { if (el.options[j] && el.options[j].selected) o.setAttribute('selected', ''); else o.removeAttribute('selected'); }); break;
+        case 'input':
+          if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
+          else if (el.type !== 'file') c.setAttribute('value', el.value);
+          break;
+        // CSS-in-JS libraries insert rules through the CSSOM, which outerHTML misses.
+        case 'style': safe(() => { if (!el.textContent.trim() && el.sheet && el.sheet.cssRules.length) c.textContent = [...el.sheet.cssRules].map((r) => r.cssText).join('\n'); }); break;
+        case 'script': if (!el.src && el.textContent.length > 500) c.textContent = `/* barnacle: inline script omitted (${el.textContent.length} chars) */`; break;
+      }
+      const sr = el.shadowRoot;
+      if (sr && el !== host) {
+        try {
+          // A clonable shadow root was already cloned by importNode; otherwise build one.
+          let copyRoot = c.shadowRoot;
+          if (!copyRoot) { copyRoot = c.attachShadow({ mode: 'open', serializable: true }); for (const n of sr.childNodes) copyRoot.append(doc.importNode(n, true)); }
+          roots.push(copyRoot);
+          mirror(doc, sr, copyRoot, sr.adoptedStyleSheets, roots);
+        } catch {}
+      }
+    }
+    // Adopted sheets come after the others in the cascade: append them last.
+    const extra = adoptedStyles(doc, adopted);
+    if (live.nodeType === 11) copy.append(...extra); // a shadow root
+    else { const head = copy.querySelector('head') || copy; head.append(...extra); }
+    if (live.nodeType === 11) scrub(copy);
+  }
+
+  // The live DOM as an HTML string, built from an inert copy (no loads, no custom element constructors).
   function domSnapshot() {
     const de = document.documentElement;
-    // Import into an inert document: no image loads, no custom element constructors.
     const doc = document.implementation.createHTMLDocument('');
     const clone = doc.importNode(de, true);
-    const ours = clone.querySelector('barnacle-feedback'); if (ours) ours.remove();
-    const live = de.querySelectorAll('input,textarea,select'), copy = clone.querySelectorAll('input,textarea,select');
-    live.forEach((el, i) => {
-      const c = copy[i]; if (!c) return;
-      if (el.localName === 'textarea') c.textContent = el.value;
-      else if (el.localName === 'select') [...c.options].forEach((o, j) => { if (el.options[j] && el.options[j].selected) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
-      else if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
-      else if (el.type !== 'file') c.setAttribute('value', el.value);
-    });
+    const roots = [];
+    mirror(doc, de, clone, document.adoptedStyleSheets, roots);
     scrub(clone);
-    // CSS-in-JS libraries insert rules through the CSSOM, which outerHTML misses.
-    const liveStyles = de.querySelectorAll('style'), copyStyles = clone.querySelectorAll('style');
-    liveStyles.forEach((s, i) => {
-      try { if (copyStyles[i] && !s.textContent.trim() && s.sheet && s.sheet.cssRules.length) copyStyles[i].textContent = [...s.sheet.cssRules].map((r) => r.cssText).join('\n'); } catch {}
-    });
-    clone.querySelectorAll('script').forEach((s) => { if (!s.src && s.textContent.length > 500) s.textContent = `/* barnacle: inline script omitted (${s.textContent.length} chars) */`; });
+    const ours = clone.querySelector('barnacle-feedback'); if (ours) ours.remove();
     const head = clone.querySelector('head');
     if (head) { const base = doc.createElement('base'); base.setAttribute('href', location.href); head.prepend(base); }
-    return trunc('<!DOCTYPE html>\n' + clone.outerHTML, 8e6);
+    // getHTML() serializes the children only, with shadow roots as <template shadowrootmode> (declarative shadow DOM).
+    const tag = clone.cloneNode(false).outerHTML;
+    const html = tag.slice(0, tag.lastIndexOf('</')) + clone.getHTML({ serializableShadowRoots: true, shadowRoots: roots }) + '</html>';
+    return trunc('<!DOCTYPE html>\n' + html, 8e6);
   }
 
   // ---------------------------------------------------------------- destinations

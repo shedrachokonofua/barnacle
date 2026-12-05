@@ -18,6 +18,11 @@
     }
   }
   customElements.define('x-card', XCard);
+  const doc = new CSSStyleSheet(); doc.replaceSync('.doc-adopted { color: rgb(1, 2, 3); }');
+  document.adoptedStyleSheets = [doc];
+  const inner = new CSSStyleSheet(); inner.replaceSync('.in { border: 3px solid rgb(4, 5, 6); }');
+  document.getElementById('host').shadowRoot.adoptedStyleSheets = [inner];
+  const cssom = document.createElement('style'); document.head.append(cssom); cssom.sheet.insertRule('.from-cssom { color: rgb(7, 8, 9); }');
 </script>
 </body>
 </html>
