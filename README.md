@@ -41,16 +41,17 @@ A screenshot with "this looks wrong" usually takes a few rounds of questions bef
 
 Each mark has a number, a color, a comment and a type: bug, change or question. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves a comment, <kbd>Esc</kbd> cancels, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> removes the last mark on the page.
 
-<table>
-<tr>
-<td width="62%"><img src="docs/picker.png" alt="Element picker with selector label"></td>
-<td><img src="docs/docked.png" alt="Toolbar docked to the right edge"></td>
-</tr>
-<tr>
-<td>The picker shows the selector, size and component of the element under the pointer.</td>
-<td>The toolbar can be dragged. Dropped on the left or right edge, it turns vertical.</td>
-</tr>
-</table>
+![Element picker with selector label](docs/picker.png)
+
+The picker shows the selector, size and component of the element under the pointer.
+
+<img align="right" width="260" src="docs/docked.png" alt="Toolbar docked to the right edge">
+
+The toolbar can be dragged anywhere by its grip. Dropped on the left or right edge, it turns vertical and stays there across reloads. Double-click the grip to put it back at the bottom.
+
+The panel opens on the side away from the toolbar.
+
+<br clear="right">
 
 Marks are stored per tab (sessionStorage), so they survive reloads and navigation within the site. One report can cover several pages. The panel lists the marks, takes general notes, and shows what will be sent and where.
 

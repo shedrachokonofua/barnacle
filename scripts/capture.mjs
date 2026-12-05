@@ -108,9 +108,14 @@ async function annotate(p, { slow = 0 } = {}) {
   const p = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
   await fresh(p);
   await p.keyboard.press('Alt+Shift+KeyF'); await p.keyboard.press('e');
-  const t = await box(p, '[data-testid="recent-orders"] tr:nth-child(4)');
+  // Put the hovered row ~300px above the toolbar, then crop from above the table to the bottom so the whole bar shows.
+  const row = '[data-testid="recent-orders"] tr:nth-child(4)';
+  await p.evaluate(([sel, y]) => { const r = document.querySelector(sel).getBoundingClientRect(); scrollBy(0, r.top - y); }, [row, H - 340]);
+  const t = await box(p, row);
   await p.mouse.move(t.x + 300, t.y + t.height / 2); await p.waitForTimeout(150);
-  await p.screenshot({ path: OUT + 'picker.png', clip: { x: 220, y: t.y - 260, width: W - 220, height: 420 } });
+  const top = t.y - 230;
+  const card = await box(p, '[data-testid="recent-orders"]');
+  await p.screenshot({ path: OUT + 'picker.png', clip: { x: card.x - 24, y: top, width: card.width + 48, height: H - top } });
   await p.close();
 }
 
