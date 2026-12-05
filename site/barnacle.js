@@ -636,7 +636,9 @@ textarea:focus{border-color:#3b82f6}
   function drawEnd() {
     const d = S.drawing; S.drawing = null;
     if (!d) return;
-    const dist = Math.hypot(d.x - d.x0, d.y - d.y0);
+    // A freehand stroke counts by its extent, so a loop that ends where it started isn't taken for a click.
+    const xs = d.points.map((q) => q[0]), ys = d.points.map((q) => q[1]);
+    const dist = d.tool === 'pen' ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : Math.hypot(d.x - d.x0, d.y - d.y0);
     if (d.tool === 'pin' || dist < 6) { if (d.tool === 'pin' || d.tool === 'box') addAnnotation('pin', { x: d.x0, y: d.y0 }); else renderShapes(); return; }
     addAnnotation(d.tool, drawingGeometry(d));
   }

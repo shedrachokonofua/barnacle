@@ -32,12 +32,12 @@ test('arrow: primary is at the head, from at the tail', async () => {
   assert.ok(a.geometry.x2 > a.geometry.x1);
 });
 
-test('pen: a stroke around one element targets it', async () => {
+test('pen: a closed loop around one element targets it (and is not mistaken for a click)', async () => {
   const p = await fresh();
   const b = await p.locator('#c2').boundingBox();
   await p.keyboard.press('p');
   await p.mouse.move(b.x - 3, b.y - 3); await p.mouse.down();
-  for (const [x, y] of [[b.x + b.width + 3, b.y - 3], [b.x + b.width + 3, b.y + b.height + 3], [b.x - 3, b.y + b.height + 3], [b.x - 3, b.y + 20]]) await p.mouse.move(x, y, { steps: 3 });
+  for (const [x, y] of [[b.x + b.width + 3, b.y - 3], [b.x + b.width + 3, b.y + b.height + 3], [b.x - 3, b.y + b.height + 3], [b.x - 3, b.y - 3]]) await p.mouse.move(x, y, { steps: 3 });
   await p.mouse.up(); await p.keyboard.type('this one'); await p.keyboard.press('Control+Enter');
   const a = (await report(p)).annotations[0];
   assert.equal(a.tool, 'pen'); assert.ok(a.geometry.points.length > 4);
