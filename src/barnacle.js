@@ -9,7 +9,7 @@
   'use strict';
   if (window.Barnacle && window.Barnacle.version) return;
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   const SCHEMA = 1;
   const script = document.currentScript;
   const scriptURL = script && script.src ? new URL(script.src, location.href) : null;
@@ -537,9 +537,52 @@
     return [g.x, g.y];
   }
 
+  // Marks follow the element they were placed on, so one on a sticky or fixed bar, or inside a scrolled container,
+  // stays on it. a.geometry keeps the page coordinates from when the mark was made; shift() says how far it has moved.
+  const follow = new Map(); // id -> { ref, selector, x, y, last }
+  const followEl = (a, g) => a.tool === 'pin' ? pageAt(g.x, g.y) : a.tool === 'arrow' ? pageAt(g.x2, g.y2) : (() => { const b = bbox(a); return pageAt(b.x + b.width / 2, b.y + b.height / 2); })();
+  function track(a, el) {
+    if (!el || el === document.documentElement || el === document.body) return;
+    const r = el.getBoundingClientRect();
+    follow.set(a.id, { ref: new WeakRef(el), selector: safe(() => cssPath(el), null), x: r.left + scrollX, y: r.top + scrollY, last: [0, 0] });
+  }
+  function pinned(el) {
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement || (n.parentNode instanceof ShadowRoot ? n.parentNode.host : null)) {
+      const p = getComputedStyle(n).position;
+      if (p === 'fixed' || p === 'sticky') return true;
+    }
+    return false;
+  }
+  // [dx, dy] from a.geometry to where its element is now. dom: for the html2canvas render, which lays the page out
+  // at scroll 0, where a fixed or stuck element sits at its viewport position.
+  function shift(a, dom) {
+    let f = follow.get(a.id);
+    if (!f) { // after a reload: an element mark can find its element again
+      const p = a.tool === 'element' && a.targets && a.targets.primary;
+      f = { ref: null, selector: p ? p.selector : null, x: a.geometry.x, y: a.geometry.y, last: [0, 0] };
+      follow.set(a.id, f);
+    }
+    let el = f.ref && f.ref.deref();
+    if ((!el || !el.isConnected) && f.selector) { el = safe(() => document.querySelector(f.selector), null); f.ref = el ? new WeakRef(el) : null; }
+    if (!el || !el.isConnected) return f.last;
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return f.last; // hidden for now: stay where it was last seen
+    f.last = [Math.round(r.left + scrollX - f.x), Math.round(r.top + scrollY - f.y)];
+    return dom && pinned(el) ? [Math.round(r.left - f.x), Math.round(r.top - f.y)] : f.last;
+  }
+  function moved(a, [dx, dy]) {
+    if (!dx && !dy) return a;
+    const g = a.geometry;
+    const geometry = a.tool === 'arrow' ? { x1: g.x1 + dx, y1: g.y1 + dy, x2: g.x2 + dx, y2: g.y2 + dy }
+      : a.tool === 'pen' ? { points: g.points.map(([x, y]) => [x + dx, y + dy]) }
+      : { ...g, x: g.x + dx, y: g.y + dy };
+    return { ...a, geometry };
+  }
+
   function addAnnotation(tool, geometry, el) {
     const a = { id: uid(), tool, kind: 'bug', color: S.color, comment: '', url: currentUrl(), title: document.title, createdAt: now(), geometry, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, viewport: { width: innerWidth, height: innerHeight } };
     try { a.targets = targetsFor(a, el); } catch (e) { a.targets = { error: errText(e) }; }
+    safe(() => track(a, tool === 'element' ? el : followEl(a, geometry)));
     S.annotations.push(a);
     S.editing = { id: a.id, fresh: true };
     save(); render();
@@ -828,7 +871,7 @@ textarea:focus{border-color:#3b82f6}
 
   function setTool(t) { S.tool = t; S.hover = null; ui.hover.style.display = 'none'; render(); }
   function undo() { const a = S.annotations.filter((x) => x.url === currentUrl()).pop(); if (a) remove(a.id); }
-  function remove(id) { S.annotations = S.annotations.filter((a) => a.id !== id); if (S.editing && S.editing.id === id) S.editing = null; save(); render(); }
+  function remove(id) { follow.delete(id); S.annotations = S.annotations.filter((a) => a.id !== id); if (S.editing && S.editing.id === id) S.editing = null; save(); render(); }
   function closeEditor(cancel) {
     const ed = S.editing; S.editing = null;
     if (ed && ed.isNew && cancel) { const a = S.annotations.find((x) => x.id === ed.id); if (a && !a.comment) return remove(a.id); }
@@ -850,14 +893,20 @@ textarea:focus{border-color:#3b82f6}
     const layer = ui.layer;
     layer.textContent = '';
     ui.drawingG = null;
+    ui.placed = [];
     if (!S.open) return;
     const svg = svgEl('svg', { class: 'shapes' });
     const here = currentUrl();
     S.annotations.forEach((a, i) => {
       if (a.url !== here) return;
-      svg.append(...svgShapes(prims(a.tool, a.geometry), a.color));
+      const d = shift(a);
+      const g = svgEl('g', { transform: `translate(${d[0]} ${d[1]})` });
+      g.append(...svgShapes(prims(a.tool, a.geometry), a.color));
+      svg.append(g);
       const [x, y] = anchor(a);
-      layer.append(h('div', { class: 'mk', style: { left: x + 'px', top: y + 'px', background: a.color }, title: a.comment || 'No comment', onclick: () => { S.editing = { id: a.id }; render(); } }, String(i + 1)));
+      const mk = h('div', { class: 'mk', style: { left: x + d[0] + 'px', top: y + d[1] + 'px', background: a.color }, title: a.comment || 'No comment', onclick: () => { S.editing = { id: a.id }; render(); } }, String(i + 1));
+      layer.append(mk);
+      ui.placed.push({ a, g, mk, d });
     });
     ui.drawingG = svgEl('g', {});
     svg.append(ui.drawingG);
@@ -877,10 +926,6 @@ textarea:focus{border-color:#3b82f6}
     const a = S.annotations.find((x) => x.id === S.editing.id);
     if (!a || a.url !== currentUrl()) return;
     if (S.editing.fresh) { S.editing.fresh = false; S.editing.isNew = true; }
-    const b = bbox(a);
-    const left = Math.max(scrollX + 8, Math.min(b.x, scrollX + innerWidth - 316));
-    let top = b.y + b.height + 10;
-    if (top + 190 > scrollY + innerHeight) top = Math.max(scrollY + 8, b.y - 200);
     const ta = h('textarea', { placeholder: 'What should change? (⌘/Ctrl+Enter to save)' });
     ta.value = a.comment;
     ta.addEventListener('input', () => { a.comment = ta.value; saveSoon(); });
@@ -889,14 +934,45 @@ textarea:focus{border-color:#3b82f6}
       if (e.key === 'Escape') { e.preventDefault(); closeEditor(true); }
     });
     const chips = h('div', { class: 'chips' }, KINDS.map(([k, label]) => h('button', { class: 'chip' + (a.kind === k ? ' on' : ''), onclick: () => { a.kind = k; save(); renderShapes(); } }, label)));
-    ui.layer.append(h('div', { class: 'editor', style: { left: left + 'px', top: top + 'px' } },
+    const ed = h('div', { class: 'editor' },
       chips, ta,
       h('div', { class: 'tgt', title: targetLine(a) }, targetLine(a)),
       h('div', { class: 'row' },
         h('button', { class: 'btn ghost', onclick: () => remove(a.id) }, 'Delete'),
         h('span', { class: 'hint' }, 'Esc to cancel'),
-        h('button', { class: 'btn blue', onclick: () => closeEditor() }, 'Save'))));
+        h('button', { class: 'btn blue', onclick: () => closeEditor() }, 'Save')));
+    placeEditor(ed, a);
+    ui.layer.append(ed);
+    const p = ui.placed.find((x) => x.a === a);
+    if (p) p.ed = ed;
   }
+  function placeEditor(ed, a) {
+    const b = bbox(moved(a, shift(a)));
+    const left = Math.max(scrollX + 8, Math.min(b.x, scrollX + innerWidth - 316));
+    let top = b.y + b.height + 10;
+    if (top + 190 > scrollY + innerHeight) top = Math.max(scrollY + 8, b.y - 200);
+    ed.style.left = left + 'px'; ed.style.top = top + 'px';
+  }
+
+  // Scrolling (the page or any container) can move an element without moving the page: keep its mark on it.
+  let followFrame = 0;
+  function refollow() {
+    if (followFrame || !ui.ready || !S.open || !ui.placed || !ui.placed.length) return;
+    followFrame = requestAnimationFrame(() => {
+      followFrame = 0;
+      for (const p of ui.placed || []) {
+        const d = shift(p.a);
+        if (d[0] === p.d[0] && d[1] === p.d[1]) continue;
+        p.d = d;
+        p.g.setAttribute('transform', `translate(${d[0]} ${d[1]})`);
+        const [x, y] = anchor(p.a);
+        p.mk.style.left = x + d[0] + 'px'; p.mk.style.top = y + d[1] + 'px';
+        if (p.ed && p.ed.isConnected) placeEditor(p.ed, p.a);
+      }
+    });
+  }
+  addEventListener('scroll', refollow, { capture: true, passive: true });
+  addEventListener('resize', refollow);
 
   const canSend = () => !S.busy && (S.annotations.length > 0 || S.notes.trim() !== '');
 
@@ -1334,7 +1410,7 @@ textarea:focus{border-color:#3b82f6}
       ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = a.color; ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = `600 12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(S.annotations.indexOf(a) + 1), x, y + 0.5);
+      ctx.fillText(String(S.annotations.findIndex((x) => x.id === a.id) + 1), x, y + 0.5);
     }
     ctx.restore();
   }
@@ -1346,7 +1422,7 @@ textarea:focus{border-color:#3b82f6}
     const out = [];
     const cw = shot.canvas.width, ch = shot.canvas.height, pad = 48;
     for (const a of list) {
-      const b = bbox(a), n = S.annotations.indexOf(a) + 1;
+      const b = bbox(a), n = S.annotations.findIndex((x) => x.id === a.id) + 1;
       const x0 = (b.x - pad - shot.ox) * shot.scale, y0 = (b.y - pad - shot.oy) * shot.scale;
       const x = Math.max(0, x0), y = Math.max(0, y0);
       const w = Math.min(cw, x0 + (b.width + pad * 2) * shot.scale) - x;
@@ -1489,8 +1565,9 @@ textarea:focus{border-color:#3b82f6}
     else {
       try {
         const shot = cfg.screenshot === 'tab' ? await tabShot() : await domShot();
-        if (!shot.burned) burn(shot, here);
-        marks = await cropMarks(shot, here);
+        const placed = here.map((a) => moved(a, shift(a, !shot.burned)));
+        if (!shot.burned) burn(shot, placed);
+        marks = await cropMarks(shot, placed);
         screenshot = await toBlob(shot.canvas);
         report.screenshot = { mode: cfg.screenshot, width: shot.canvas.width, height: shot.canvas.height, scale: +shot.scale.toFixed(3), origin: { x: shot.ox, y: shot.oy } };
         const byId = Object.fromEntries(marks.map((m) => [m.id, m.name]));
