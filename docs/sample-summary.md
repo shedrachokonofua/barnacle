@@ -1,6 +1,6 @@
 # Feedback: Tidepool · Overview
 http://127.0.0.1:8888/demo.html
-2026-12-05T05:29:02.369Z · 1440×900 · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36
+2026-12-05T05:39:33.539Z · 1440×900 · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36
 
 Overview page pass before the Q1 launch. AOV bug is the blocker.
 
@@ -21,6 +21,6 @@ Export throws (see errors)
 - Target: `#export` "Export CSV"
 
 ---
-1 errors · 1 console errors · 1 failed requests
+1 error · 1 console error · 1 failed request
 - error: Uncaught TypeError: Cannot read properties of undefined (reading 'rows')
 - GET http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D → 404

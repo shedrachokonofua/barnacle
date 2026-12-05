@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/shedrachokonofua/barnacle/blob/main/docs/report.schema.json",
+  "title": "barnacle report",
+  "description": "One feedback submission from barnacle.js (schema 1). See docs/report-format.md.",
+  "type": "object",
+  "required": ["schema", "generator", "version", "id", "createdAt", "notes", "page", "annotations", "environment", "errors", "console", "network", "breadcrumbs", "performance"],
+  "properties": {
+    "schema": { "const": 1, "description": "Report format version. Bumped on breaking changes." },
+    "generator": { "const": "barnacle" },
+    "version": { "type": "string", "description": "barnacle.js version that produced the report." },
+    "id": { "type": "string", "description": "Random UUID for this report." },
+    "createdAt": { "$ref": "#/$defs/time" },
+    "notes": { "type": "string", "description": "Overall notes from the panel. Empty string when none." },
+    "page": {
+      "type": "object",
+      "required": ["url", "title"],
+      "properties": {
+        "url": { "type": "string", "description": "Page URL at send time, secret-looking query parameters redacted." },
+        "title": { "type": "string" },
+        "referrer": { "type": "string" }
+      }
+    },
+    "annotations": { "type": "array", "items": { "$ref": "#/$defs/annotation" } },
+    "environment": { "$ref": "#/$defs/environment" },
+    "errors": { "type": "array", "items": { "$ref": "#/$defs/errorEntry" } },
+    "console": { "type": "array", "items": { "$ref": "#/$defs/consoleEntry" } },
+    "network": { "type": "array", "items": { "$ref": "#/$defs/networkEntry" } },
+    "breadcrumbs": { "type": "array", "items": { "$ref": "#/$defs/breadcrumb" } },
+    "performance": { "$ref": "#/$defs/performance" },
+    "storage": { "$ref": "#/$defs/storage" },
+    "screenshot": {
+      "type": "object",
+      "description": "Absent from Barnacle.report(); set by send().",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["dom", "tab", "off"] },
+        "width": { "type": "integer", "description": "Image width in pixels." },
+        "height": { "type": "integer" },
+        "scale": { "type": "number", "description": "Image pixels per CSS pixel." },
+        "origin": { "$ref": "#/$defs/point", "description": "Page coordinate of the image's top-left corner." },
+        "error": { "type": "string", "description": "Why the screenshot failed. The report is still sent." }
+      }
+    },
+    "dom": {
+      "type": "object",
+      "description": "Result of the DOM snapshot (the snapshot itself is a separate file). Absent when domSnapshot is off.",
+      "properties": {
+        "bytes": { "type": "integer" },
+        "error": { "type": "string" }
+      }
+    },
+    "meta": { "description": "Whatever the `meta` option returned, or null." },
+    "user": { "description": "Whatever the `user` option returned, or null." }
+  },
+  "$defs": {
+    "time": { "type": "string", "format": "date-time" },
+    "point": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "size": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": { "width": { "type": "number" }, "height": { "type": "number" } }
+    },
+    "rect": {
+      "type": "object",
+      "description": "Page coordinates in CSS pixels (relative to the top-left of the document, not the viewport).",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" }, "y": { "type": "number" },
+        "width": { "type": "number" }, "height": { "type": "number" }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "required": ["n", "id", "tool", "kind", "color", "comment", "url", "title", "createdAt", "geometry", "bbox", "scroll", "viewport", "targets", "mark"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1, "description": "Number shown on the page and in the screenshot." },
+        "id": { "type": "string" },
+        "tool": { "enum": ["box", "arrow", "pen", "pin", "element"] },
+        "kind": { "enum": ["bug", "change", "question"] },
+        "color": { "type": "string", "description": "CSS color of the mark." },
+        "comment": { "type": "string" },
+        "url": { "type": "string", "description": "Page the mark was made on (origin + path + query, redacted). Can differ from page.url." },
+        "title": { "type": "string" },
+        "createdAt": { "$ref": "#/$defs/time" },
+        "geometry": {
+          "description": "Shape in page coordinates. The fields depend on tool.",
+          "oneOf": [
+            { "$ref": "#/$defs/rect", "description": "box, element" },
+            { "type": "object", "description": "arrow: from (x1, y1) to the head at (x2, y2)", "required": ["x1", "y1", "x2", "y2"], "properties": { "x1": { "type": "number" }, "y1": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" } }, "additionalProperties": false },
+            { "type": "object", "description": "pen", "required": ["points"], "properties": { "points": { "type": "array", "items": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2 } } }, "additionalProperties": false },
+            { "type": "object", "description": "pin", "required": ["x", "y"], "properties": { "x": { "type": "number" }, "y": { "type": "number" } }, "additionalProperties": false }
+          ]
+        },
+        "bbox": { "$ref": "#/$defs/rect", "description": "Bounding box of the geometry, for every tool. Pins get a 120x80 box around the point." },
+        "scroll": { "$ref": "#/$defs/point", "description": "Window scroll position when the mark was made." },
+        "viewport": { "$ref": "#/$defs/size", "description": "Viewport size when the mark was made." },
+        "targets": { "$ref": "#/$defs/targets" },
+        "mark": { "type": ["string", "null"], "description": "File name of this mark's crop (mark-N.png), or null when there is none (screenshot off or failed, or the mark is on another page)." }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "description": "What the mark points at, captured when it was made.",
+      "properties": {
+        "primary": { "$ref": "#/$defs/element", "description": "Full description of the main element: the picked element, the element under a pin, the element at an arrow's head, or for a box/pen the single element inside it (else the element at its center)." },
+        "container": { "$ref": "#/$defs/elementSummary", "description": "box, pen: the smallest element containing the whole shape. element: the parent." },
+        "elements": { "type": "array", "items": { "$ref": "#/$defs/elementSummary" }, "description": "box, pen: up to 8 outermost elements fully inside the shape, when there is more than one." },
+        "from": { "$ref": "#/$defs/elementSummary", "description": "arrow: the element at the tail." },
+        "error": { "type": "string", "description": "Set when describing the targets failed." }
+      }
+    },
+    "elementSummary": {
+      "type": "object",
+      "required": ["selector", "tag", "rect"],
+      "properties": {
+        "selector": { "type": "string", "description": "CSS selector, unique where possible. Inside shadow DOM it has the form `host-selector >>> inner-selector`, which is not a valid single selector." },
+        "tag": { "type": "string" },
+        "name": { "type": "string", "description": "Accessible name (aria-labelledby, label, aria-label, alt, title, placeholder or text)." },
+        "text": { "type": "string", "description": "Visible text, truncated. \"[redacted]\" for redacted elements." },
+        "rect": { "$ref": "#/$defs/rect" },
+        "framework": { "$ref": "#/$defs/framework" }
+      }
+    },
+    "element": {
+      "allOf": [{ "$ref": "#/$defs/elementSummary" }],
+      "type": "object",
+      "properties": {
+        "xpath": { "type": "string" },
+        "role": { "type": "string" },
+        "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
+        "styles": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Selected computed styles (display, position, box model, typography, colors, flex)." },
+        "state": {
+          "type": "object",
+          "description": "Form controls only.",
+          "properties": {
+            "value": { "type": "string" }, "disabled": { "type": "boolean" }, "required": { "type": "boolean" },
+            "valid": { "type": "boolean" }, "message": { "type": "string" }, "checked": { "type": "boolean" }
+          }
+        },
+        "aria": { "type": "object", "properties": { "expanded": { "type": ["string", "null"] }, "disabled": { "type": ["string", "null"] }, "invalid": { "type": ["string", "null"] } } },
+        "ancestors": { "type": "array", "items": { "type": "string" }, "description": "Up to 6 parents, nearest first, as tag#id.class." },
+        "html": { "type": "string", "description": "outerHTML with redacted content removed, truncated to about 4 KB." }
+      }
+    },
+    "framework": {
+      "type": "object",
+      "description": "Component context, present only when a framework exposes it.",
+      "properties": {
+        "react": { "type": "object", "properties": { "components": { "type": "array", "items": { "type": "string" }, "description": "Nearest first." }, "props": { "type": "object" }, "source": { "type": "string", "description": "file:line, development builds only." } } },
+        "vue": { "type": "object", "properties": { "components": { "type": "array", "items": { "type": "string" } }, "file": { "type": "string" }, "props": { "type": "object" } } },
+        "svelte": { "type": "object", "properties": { "file": { "type": "string" }, "line": { "type": "integer" }, "column": { "type": "integer" } } },
+        "angular": { "type": "object", "properties": { "component": { "type": "string" } } }
+      }
+    },
+    "errorEntry": {
+      "type": "object",
+      "required": ["time", "type"],
+      "properties": {
+        "time": { "$ref": "#/$defs/time" },
+        "type": { "enum": ["error", "unhandledrejection", "resource"] },
+        "message": { "type": "string" },
+        "source": { "type": "string" }, "line": { "type": "integer" }, "column": { "type": "integer" },
+        "stack": { "type": "string" },
+        "tag": { "type": "string", "description": "resource: the element that failed to load." },
+        "url": { "type": "string" }, "selector": { "type": "string" }
+      }
+    },
+    "consoleEntry": {
+      "type": "object",
+      "required": ["time", "level", "message"],
+      "properties": {
+        "time": { "$ref": "#/$defs/time" },
+        "level": { "enum": ["log", "info", "warn", "error", "debug"] },
+        "message": { "type": "string", "description": "Arguments serialized and joined with spaces, truncated to 4,000 characters." }
+      }
+    },
+    "networkEntry": {
+      "type": "object",
+      "required": ["time", "type", "method", "url"],
+      "properties": {
+        "time": { "$ref": "#/$defs/time" },
+        "type": { "enum": ["fetch", "xhr"] },
+        "method": { "type": "string" },
+        "url": { "type": "string" },
+        "status": { "type": "integer" },
+        "ok": { "type": "boolean", "description": "Status 200-299. Absent while in flight, for opaque responses and for network errors." },
+        "opaque": { "type": "boolean", "description": "no-cors response: status unknown." },
+        "duration": { "type": "integer", "description": "Milliseconds." },
+        "body": { "type": "string", "description": "Up to 2 KB of the response body of a failed request." },
+        "error": { "type": "string", "description": "Network failure or abort." }
+      }
+    },
+    "breadcrumb": {
+      "type": "object",
+      "required": ["time", "type"],
+      "properties": {
+        "time": { "$ref": "#/$defs/time" },
+        "type": { "enum": ["click", "change", "navigate"] },
+        "selector": { "type": "string" },
+        "text": { "type": "string" },
+        "name": { "type": "string" },
+        "how": { "enum": ["pushState", "replaceState", "popstate", "hashchange"] },
+        "url": { "type": "string" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "userAgent": { "type": "string" }, "platform": { "type": "string" }, "language": { "type": "string" }, "timezone": { "type": "string" },
+        "viewport": { "type": "object", "properties": { "width": { "type": "number" }, "height": { "type": "number" }, "dpr": { "type": "number" } } },
+        "screen": { "$ref": "#/$defs/size" },
+        "scroll": { "$ref": "#/$defs/point" },
+        "document": { "type": "object", "properties": { "width": { "type": "number" }, "height": { "type": "number" }, "readyState": { "type": "string" } } },
+        "colorScheme": { "enum": ["light", "dark"] },
+        "reducedMotion": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "connection": { "type": "object", "properties": { "effectiveType": { "type": "string" }, "rtt": { "type": "number" }, "downlink": { "type": "number" } } },
+        "deviceMemory": { "type": "number" }, "cores": { "type": "integer" }, "touchPoints": { "type": "integer" }
+      }
+    },
+    "performance": {
+      "type": "object",
+      "properties": {
+        "navigation": { "type": "object", "properties": { "type": { "type": "string" }, "ttfb": { "type": "number" }, "domContentLoaded": { "type": "number" }, "load": { "type": "number" }, "transferSize": { "type": "number" } } },
+        "vitals": { "type": "object", "properties": { "lcp": { "type": "number" }, "cls": { "type": "number" }, "longTasks": { "type": "integer" } } },
+        "memory": { "type": "object", "properties": { "usedMB": { "type": "number" }, "limitMB": { "type": "number" } } },
+        "resources": { "type": "integer" },
+        "slowest": { "type": "array", "items": { "type": "object", "properties": { "url": { "type": "string" }, "ms": { "type": "number" }, "type": { "type": "string" } } } },
+        "uptimeMs": { "type": "number" }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "description": "Absent when storage capture is off. Values are \"(N chars)\" unless storage is 'values'.",
+      "properties": {
+        "localStorage": { "type": "object", "additionalProperties": { "type": "string" } },
+        "sessionStorage": { "type": "object", "additionalProperties": { "type": "string" } },
+        "cookies": { "type": "array", "items": { "type": "string" }, "description": "Cookie names only." }
+      }
+    }
+  }
+}

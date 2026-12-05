@@ -1,6 +1,6 @@
 // Regenerates the README screenshots and demo video from site/demo.html.
 //
-//   pop dev                                   # serves dist/ on :8888 (run `pop deploy --no-build` style build first, or cp -R site dist)
+//   rm -rf dist && cp -R site dist && pop dev   # serves dist/ on :8888
 //   CHROME=/path/to/chrome node scripts/capture.mjs [http://127.0.0.1:8888]
 //
 // Needs playwright-core (npm i -D playwright-core). Writes docs/*.png and docs/demo.webm.
