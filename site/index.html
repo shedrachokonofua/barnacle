@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>barnacle: page feedback collector</title>
+<script src="/barnacle.js"></script>
+<style>
+  :root { --ink:#0f172a; --mute:#64748b; --line:#e2e8f0; --bg:#f8fafc; --acc:#2563eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 120px; }
+  h1 { font-size: 34px; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 19px; margin: 40px 0 10px; }
+  .lede { color: var(--mute); font-size: 17px; margin: 0 0 24px; }
+  pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:10px; overflow:auto; font-size:13px; line-height:1.5; }
+  code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size: 13px; }
+  p code, li code, td code { background:#e2e8f0; padding:1px 5px; border-radius:4px; }
+  kbd { font: 12px ui-monospace,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; background:#fff; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .demo { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; margin-top:12px; }
+  .demo header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+  .cards { display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card .v { font-size: 26px; font-weight: 700; }
+  .card .l { color: var(--mute); font-size: 13px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  button.d { font: inherit; font-size:14px; padding:7px 13px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.d.primary { background: var(--acc); color:#fff; border-color: var(--acc); }
+  form.login { display:grid; gap:8px; max-width: 320px; margin-top: 16px; }
+  form.login input { font: inherit; padding:7px 10px; border:1px solid var(--line); border-radius:8px; }
+  .badge { font-size:12px; background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>barnacle</h1>
+  <p class="lede">Drop one script on a site. Box, point at, draw on or pin anything on the page and add a comment. When you send, barnacle packs up the comments with a screenshot, crops of each mark, the DOM and component context of what you marked, and recent console, error and network activity, then delivers it wherever you configure.</p>
+
+  <p>Try it here: press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> or click <b>Feedback</b> in the bottom right.</p>
+
+  <div class="demo" data-testid="demo-app">
+    <header><strong>Acme dashboard</strong> <span class="badge">demo</span></header>
+    <div class="cards">
+      <div class="card"><div class="v">1,284</div><div class="l">Active users</div></div>
+      <div class="card"><div class="v">$42.1k</div><div class="l">Revenue (MTD)</div></div>
+      <div class="card"><div class="v" id="churn">3.1%</div><div class="l">Churn</div></div>
+    </div>
+    <div class="btns">
+      <button class="d primary" id="save">Save changes</button>
+      <button class="d" onclick="fetch('/api/does-not-exist?token=abc123')">Failing request</button>
+      <button class="d" onclick="setTimeout(() => { null.boom() })">Throw an error</button>
+      <button class="d" onclick="console.warn('Low disk space', { free: '2%' })">Console warning</button>
+    </div>
+    <form class="login" onsubmit="event.preventDefault()">
+      <input name="email" type="email" placeholder="Email" value="ada@example.com">
+      <input name="password" type="password" placeholder="Password" value="hunter2">
+    </form>
+  </div>
+
+  <h2>Install</h2>
+<pre><code>&lt;script src="https://barnacle.pop.home.shdr.ch/barnacle.js"&gt;&lt;/script&gt;</code></pre>
+  <p>Put it in <code>&lt;head&gt;</code> so it sees console and network activity from page start. By default, reports go to this site's pop form (<code>feedback</code>). Read them with <code>pop forms ls barnacle feedback</code> and <code>pop forms download barnacle &lt;id&gt;</code>, or forward them anywhere with <code>pop hooks add barnacle &lt;url&gt; form.submitted</code>.</p>
+
+  <h2>Destinations</h2>
+<pre><code>&lt;script&gt;
+window.BarnacleConfig = {
+  destinations: [
+    { type: 'pop', url: 'https://barnacle.pop.home.shdr.ch/feedback' },      // pop form: files + summary
+    { type: 'webhook', url: 'https://example.com/hook', headers: { authorization: 'Bearer …' } }, // JSON POST
+    (report, files) => myQueue.push(report),                              // any function
+    { type: 'download' },                                                  // save a .json
+    { type: 'clipboard' },                                                 // markdown + JSON for pasting into an agent
+  ],
+  meta: () => ({ release: window.APP_VERSION, route: location.pathname }),
+  user: () => ({ id: currentUser.id }),
+};
+&lt;/script&gt;
+&lt;script src="https://barnacle.pop.home.shdr.ch/barnacle.js"&gt;&lt;/script&gt;</code></pre>
+  <p>Shortcuts: <code>data-webhook="…"</code>, <code>data-pop="…"</code>, <code>data-download</code>, <code>data-clipboard</code>, <code>data-hotkey="alt+shift+f"</code>, <code>data-screenshot="dom|tab|off"</code>, <code>data-launcher="false"</code> on the script tag. At runtime: <code>Barnacle.open()</code>, <code>Barnacle.send()</code>, <code>Barnacle.report()</code>, <code>Barnacle.init({...})</code>.</p>
+
+  <h2>What a report contains</h2>
+  <table>
+    <tr><th>Annotations</th><td>Kind (bug, change or question), comment, tool, color and geometry in page coordinates, plus the scroll position and viewport size when it was made. For the marked element: a unique CSS selector, XPath, text, accessible name, attributes, computed styles, form state, ancestors and outerHTML. For a box: the container and every element fully inside it.</td></tr>
+    <tr><th>Components</th><td>React component chain, props and source file (dev builds); Vue 2/3 component and file; Svelte file:line; Angular component.</td></tr>
+    <tr><th>Runtime</th><td>Console (all levels), uncaught errors and rejections, failed resource loads, fetch and XHR requests (method, URL, status, timing, the body of failed responses), clicks, changes and route changes.</td></tr>
+    <tr><th>Environment</th><td>URL, user agent, viewport and DPR, color scheme, timezone, connection, navigation timing, LCP, CLS, long tasks, heap size, storage keys and cookie names.</td></tr>
+    <tr><th>Files</th><td><code>screenshot.png</code> (full page with the marks drawn on it), <code>mark-N.png</code> crops of each mark, <code>dom.html</code> (a snapshot of the live DOM including form state), <code>report.json</code>.</td></tr>
+  </table>
+  <p>Redaction: password and card fields and anything with <code>data-barnacle-redact</code> are stripped from the HTML, the snapshot and the screenshot. URL parameters that look like secrets are masked. Storage records keys and value lengths only, never values.</p>
+</main>
+
+<!-- The pop form that receives reports. pop extracts this declaration at deploy time. -->
+<form data-pop-form="feedback" action="/feedback" method="post" hidden
+      data-pop-max-files="20" data-pop-max-size="26214400">
+  <input name="summary"><input name="url"><input name="title"><input name="count">
+  <input type="file" name="report" accept=".json,application/json">
+  <input type="file" name="screenshot" accept=".png,image/png">
+  <input type="file" name="dom" accept=".html,text/html">
+  <input type="file" name="marks" accept=".png,image/png" multiple>
+</form>
+
+<script>
+  document.getElementById('save').addEventListener('click', () => {
+    document.getElementById('churn').textContent = 'NaN%';
+    console.error('Failed to recompute churn', new TypeError("Cannot read properties of undefined (reading 'total')"));
+  });
+</script>
+</body>
+</html>

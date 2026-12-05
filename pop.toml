@@ -1,0 +1,13 @@
+project = "barnacle"
+
+[build]
+command = "rm -rf dist && cp -R site dist && npx -y esbuild@0.24 site/barnacle.js --minify --sourcemap --legal-comments=inline --log-level=warning --outfile=dist/barnacle.js"
+publish = "dist"
+
+[access]
+production = "open"
+aliases = "open"
+
+[forms]
+rate_limit = 30
+challenge = "off"
