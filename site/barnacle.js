@@ -15,7 +15,7 @@
   const scriptURL = script && script.src ? new URL(script.src, location.href) : null;
   const BASE = scriptURL ? scriptURL.href.replace(/[^/]*([?#].*)?$/, '') : '';
   const ds = (script && script.dataset) || {};
-  const nativeFetch = window.fetch ? window.fetch.bind(window) : null;
+  const nativeFetch = window.fetch.bind(window);
   const KEY = { draft: 'barnacle:draft:1', bar: 'barnacle:bar', open: 'barnacle:open' };
 
   // ---------------------------------------------------------------- config
@@ -56,7 +56,7 @@
   // ---------------------------------------------------------------- utils
   const now = () => new Date().toISOString();
   const trunc = (s, n) => (s == null ? s : (s = String(s)).length > n ? s.slice(0, n) + `… [+${s.length - n}]` : s);
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+  const uid = () => crypto.randomUUID();
   const push = (arr, item) => { arr.push(item); if (arr.length > cfg.maxEntries) arr.shift(); };
   const val = (v) => (typeof v === 'function' ? v() : v);
   const errText = (e) => String(e && e.message ? e.message : e);
@@ -81,7 +81,7 @@
     if (t === 'string') return trunc(v, 2000);
     if (t === 'function') return `ƒ ${v.name || 'anonymous'}()`;
     if (v instanceof Error) return `${v.name}: ${v.message}${v.stack ? '\n' + trunc(v.stack, 1500) : ''}`;
-    if (typeof Element !== 'undefined' && v instanceof Element) return `<${cssPath(v)}>`;
+    if (v instanceof Element) return `<${cssPath(v)}>`;
     if (seen.has(v)) return '[Circular]';
     if (d > 2) return Array.isArray(v) ? `[Array(${v.length})]` : '[Object]';
     seen.add(v);
@@ -96,11 +96,10 @@
   // ---------------------------------------------------------------- instrumentation (runs at load)
   const buf = { console: [], errors: [], network: [], breadcrumbs: [], vitals: {} };
   let host = null; // our shadow host, created by mount()
-  const isOurs = (e) => host && e.composedPath && e.composedPath().includes(host);
+  const isOurs = (e) => host && e.composedPath().includes(host);
 
   ['log', 'info', 'warn', 'error', 'debug'].forEach((level) => {
     const orig = console[level];
-    if (typeof orig !== 'function') return;
     let inside = false;
     console[level] = function (...args) {
       if (cfg.captureConsole && !inside) {
@@ -126,27 +125,25 @@
     push(buf.errors, { time: now(), type: 'unhandledrejection', message: trunc(r && r.message ? r.message : fmt(r), 2000), stack: trunc(r && r.stack, 3000) });
   });
 
-  if (nativeFetch) {
-    window.fetch = function (input, init) {
-      if (!cfg.captureNetwork) return nativeFetch(input, init);
-      const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      const url = typeof input === 'string' ? input : (input && input.url) || String(input);
-      const e = { time: now(), type: 'fetch', method, url: redactUrl(url) };
-      const start = performance.now();
-      push(buf.network, e);
-      return nativeFetch(input, init).then((res) => {
-        e.duration = Math.round(performance.now() - start);
-        if (res.type === 'opaque' || res.type === 'opaqueredirect') { e.opaque = true; return res; }
-        e.status = res.status; e.ok = res.ok;
-        if (!res.ok && cfg.captureFailedBodies) res.clone().text().then((t) => { e.body = trunc(t, 2000); }).catch(() => {});
-        return res;
-      }, (err) => {
-        e.error = errText(err); e.duration = Math.round(performance.now() - start);
-        throw err;
-      });
-    };
-  }
-  if (window.XMLHttpRequest) {
+  window.fetch = function (input, init) {
+    if (!cfg.captureNetwork) return nativeFetch(input, init);
+    const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    const url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    const e = { time: now(), type: 'fetch', method, url: redactUrl(url) };
+    const start = performance.now();
+    push(buf.network, e);
+    return nativeFetch(input, init).then((res) => {
+      e.duration = Math.round(performance.now() - start);
+      if (res.type === 'opaque' || res.type === 'opaqueredirect') { e.opaque = true; return res; }
+      e.status = res.status; e.ok = res.ok;
+      if (!res.ok && cfg.captureFailedBodies) res.clone().text().then((t) => { e.body = trunc(t, 2000); }).catch(() => {});
+      return res;
+    }, (err) => {
+      e.error = errText(err); e.duration = Math.round(performance.now() - start);
+      throw err;
+    });
+  };
+  {
     const XP = XMLHttpRequest.prototype, open = XP.open, send = XP.send;
     XP.open = function (m, u) { this.__barnacle = { type: 'xhr', method: String(m).toUpperCase(), url: redactUrl(String(u)) }; return open.apply(this, arguments); };
     XP.send = function () {
@@ -221,7 +218,7 @@
       if ((tid || parts.length > 4) && countIn(root, parts.join(' > ')) === 1) break;
     }
     const inner = parts.join(' > ');
-    return typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot ? cssPath(root.host) + ' >>> ' + inner : inner;
+    return root instanceof ShadowRoot ? cssPath(root.host) + ' >>> ' + inner : inner;
   }
 
   function xPath(el) {
@@ -348,7 +345,7 @@
   // The page element at a viewport point, looking through our overlay and into open shadow roots.
   function deepAt(cx, cy) {
     let el = document.elementsFromPoint(cx, cy).find((n) => n !== host && n !== document.documentElement) || null;
-    while (el && el.shadowRoot && el.shadowRoot.elementsFromPoint) {
+    while (el && el.shadowRoot) {
       const inner = el.shadowRoot.elementsFromPoint(cx, cy).find((n) => n !== el && el.shadowRoot.contains(n));
       if (!inner) break;
       el = inner;
@@ -460,7 +457,7 @@
     for (const p of list) {
       ctx.beginPath();
       if (p.k === 'rect') {
-        if (ctx.roundRect) ctx.roundRect(p.x, p.y, p.w, p.h, 4); else ctx.rect(p.x, p.y, p.w, p.h);
+        ctx.roundRect(p.x, p.y, p.w, p.h, 4);
         ctx.globalAlpha = 0.08; ctx.fill(); ctx.globalAlpha = 1;
         ctx.setLineDash(p.dash ? [6, 4] : []); ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
         continue;
@@ -599,8 +596,7 @@ textarea:focus{border-color:#3b82f6}
     host.style.cssText = 'all:initial;position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;display:block';
     const root = host.attachShadow({ mode: 'open' });
     // Constructable stylesheets aren't subject to CSP style-src, so the toolbar works on strict pages.
-    try { const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS_TEXT); root.adoptedStyleSheets = [sheet]; }
-    catch { root.append(h('style', {}, CSS_TEXT)); }
+    const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS_TEXT); root.adoptedStyleSheets = [sheet];
     ui.root = root;
     ui.layer = h('div', { class: 'layer' });
     ui.capture = h('div', { class: 'capture' });
@@ -1023,7 +1019,7 @@ textarea:focus{border-color:#3b82f6}
   // ---------------------------------------------------------------- screenshots & snapshot
   let ttPolicy = null;
   function trustedScriptURL(u) {
-    if (window.trustedTypes && !ttPolicy) ttPolicy = safe(() => window.trustedTypes.createPolicy('barnacle', { createScriptURL: (x) => x }), null);
+    if (!ttPolicy) ttPolicy = safe(() => window.trustedTypes.createPolicy('barnacle', { createScriptURL: (x) => x }), null);
     return ttPolicy ? ttPolicy.createScriptURL(u) : u;
   }
   function loadHtml2canvas() {
@@ -1178,7 +1174,7 @@ textarea:focus{border-color:#3b82f6}
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       return 'downloaded';
     },
-    // Some browsers require recent user activation; after a slow screenshot this can fail there.
+    // Chrome wants a focused document; after a slow screenshot or with devtools focused this can fail.
     async clipboard(d, b) {
       const { console: _c, network: _n, ...lean } = b.report;
       await navigator.clipboard.writeText(b.markdown + '\n\n```json\n' + JSON.stringify(lean, null, 1) + '\n```\n');
