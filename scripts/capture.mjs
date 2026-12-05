@@ -1,14 +1,15 @@
 // Regenerates the README screenshots and demo video from site/demo.html.
 //
-//   rm -rf dist && cp -R site dist && pop dev   # serves dist/ on :8888
+//   npm run serve                 # tests/server.mjs: site/ on :8888 (or: pop dev)
 //   CHROME=/path/to/chrome node scripts/capture.mjs [http://127.0.0.1:8888]
 //
-// Needs playwright-core (npm i -D playwright-core). Writes docs/*.png and docs/demo.webm.
+// Needs playwright-core (npm install). Writes docs/*.png, docs/sample-*.{json,md} and docs/demo.webm;
+// set OUT=some/dir/ to write somewhere else.
 import { chromium } from 'playwright-core';
 import { mkdir, writeFile, rename, readdir, rm } from 'node:fs/promises';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8888').replace(/\/$/, '');
-const OUT = new URL('../docs/', import.meta.url).pathname;
+const OUT = process.env.OUT || new URL('../docs/', import.meta.url).pathname;
 const exe = process.env.CHROME;
 await mkdir(OUT, { recursive: true });
 

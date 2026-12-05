@@ -1,6 +1,6 @@
 {
   "name": "barnacle",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Embeddable page-feedback widget. The widget itself (site/barnacle.js) has no dependencies; these are for tests and docs scripts.",
   "type": "module",

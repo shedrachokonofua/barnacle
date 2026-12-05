@@ -18,6 +18,7 @@ Open it with <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> or the **Feedback** bu
 - [JavaScript API](#javascript-api)
 - [Report format](#report-format)
 - [Privacy and redaction](#privacy-and-redaction)
+- [turmeric](#turmeric)
 - [Receiving reports on pop](#receiving-reports-on-pop)
 - [Browser support and limits](#browser-support-and-limits)
 - [Development](#development)
@@ -63,6 +64,7 @@ Marks are stored per tab (sessionStorage), so they survive reloads and navigatio
 
 - CSS selector (preferring `id` and `data-testid`), XPath, accessible name, text, attributes and `outerHTML` with redacted content removed
 - A set of computed styles: display, position, box model, typography, colors, flex
+- The CSS rules that currently match the element: selector, stylesheet and declarations (same-origin stylesheets only, up to 30)
 - For form controls: value, disabled, required, validity and the validation message
 - Component context where the framework exposes it: React component chain, props and source file (development builds), Vue 2/3 component and file, Svelte `file:line`, Angular component
 - Geometry in page coordinates, plus scroll position and viewport size at the time
@@ -71,13 +73,16 @@ Marks are stored per tab (sessionStorage), so they survive reloads and navigatio
 
 | | |
 |---|---|
-| Console | `log`, `info`, `warn`, `error` and `debug` calls since the script loaded. Errors include stacks, DOM nodes are written as selectors |
-| Errors | Uncaught exceptions, unhandled promise rejections, failed image, script and stylesheet loads |
-| Network | `fetch` and XHR: method, URL, status, duration, and up to 2 KB of the body of failed responses |
+| Console | `log`, `info`, `warn`, `error` and `debug` calls since the script loaded. Errors include stacks, DOM nodes are written as selectors. Identical consecutive entries are stored once with a `count` |
+| Errors | Uncaught exceptions, unhandled promise rejections, failed image, script and stylesheet loads, Content Security Policy violations |
+| Network | `fetch`, XHR, WebSocket connections and `sendBeacon` calls: method, URL, status, duration, and up to 2 KB of the body of failed responses. The trace id when a request carries a `traceparent` header |
 | Breadcrumbs | Clicks, form changes and client-side navigation |
-| Performance | Navigation timing, LCP, CLS, long tasks, JS heap (Chromium), slowest resources |
+| Performance | Navigation timing, LCP, CLS, long tasks, slowest interaction (INP), JS heap, slowest resources |
 | Environment | User agent, platform, viewport and pixel ratio, color scheme, reduced motion, timezone, connection |
+| Page state | When the report is built: the focused element, selected text, open dialogs and popovers, which width media queries match, zoom, and scroll positions of scrolled containers |
 | Storage | `localStorage` and `sessionStorage` key names with value lengths, cookie names. Values only if you enable them |
+| Replay | The [turmeric](#turmeric) session id and a link to the replay, if turmeric is on the page |
+| Your context | Whatever the `context` option returns |
 
 **Files**
 
@@ -86,7 +91,7 @@ Marks are stored per tab (sessionStorage), so they survive reloads and navigatio
 | `report.json` | All of the above. See [Report format](#report-format) |
 | `screenshot.png` | The full page with the marks drawn on it |
 | `mark-N.png` | A crop around each mark |
-| `dom.html` | A snapshot of the DOM with current form values, CSS-in-JS rules and a `<base>` tag so it renders with the site's styles |
+| `dom.html` | A snapshot of the DOM with current form values, CSS-in-JS rules, adopted stylesheets, open shadow roots (as declarative shadow DOM) and a `<base>` tag so it renders with the site's styles |
 
 Each report also has a Markdown summary, for pasting into an issue tracker or a prompt:
 
@@ -154,14 +159,16 @@ Options can be set with a global defined before the script, with `data-*` attrib
 | `captureFailedBodies` | `true` | Keep up to 2 KB of failed response bodies |
 | `storage` | `'keys'` | `'keys'`, `'values'` (except keys matching `redactParams`) or `'off'` |
 | `redact` | Password, card-number and `[data-barnacle-redact]` fields | CSS selector for elements whose content is never captured |
-| `redactParams` | `/token\|key\|secret\|pass\|auth\|session\|sig\|jwt\|code/i` | Query parameter names to mask in URLs. RegExp or string |
+| `redactParams` | `/token\|key\|secret\|pass\|auth\|session\|sig\|jwt\|code/i` | Query parameter names to mask in URLs, and the input and textarea names and ids whose values are never captured. RegExp or string |
 | `maxEntries` | `200` | How many console, error, network and breadcrumb entries to keep (each) |
 | `meta` | `null` | Object, or function returning one, stored as `report.meta` |
 | `user` | `null` | Object, or function returning one, stored as `report.user` |
+| `context` | `null` | Object, or function returning one, stored as `report.context`. JSON only, capped at about 50 KB: past that, long strings and lists are cut, and as a last resort a preview replaces it |
+| `turmericUrl` | `null` | Base URL of your [turmeric](#turmeric) app, to put a replay link in reports |
 | `onSend` | `null` | `(report, results) => void`, called after each send attempt |
 | `html2canvasUrl` | `vendor/html2canvas.min.js` next to `barnacle.js` | Where to load the screenshot renderer from |
 
-Script tag attributes: `data-pop="<url>"`, `data-webhook="<url>"`, `data-download`, `data-clipboard`, `data-hotkey`, `data-screenshot`, `data-launcher="false"`.
+Script tag attributes: `data-pop="<url>"`, `data-webhook="<url>"`, `data-download`, `data-clipboard`, `data-hotkey`, `data-screenshot`, `data-launcher="false"`, `data-turmeric-url="<url>"`.
 
 ## Destinations
 
@@ -197,7 +204,7 @@ Barnacle.init(options)   // merge options; returns Barnacle
 Barnacle.report()        // the report as it would be sent now, without screenshot or DOM
 await Barnacle.send()    // → { ok, results: [{ d, ok, msg }], report }, or { ok: false, results: [], error }
 Barnacle.clear()         // remove all marks and notes
-Barnacle.version         // "0.2.0"
+Barnacle.version         // "0.3.0"
 ```
 
 `send()` resolves rather than rejects. `results` has one entry per destination: `d` is the destination object and `msg` is the status or error text.
@@ -208,10 +215,10 @@ Barnacle.version         // "0.2.0"
 
 ```jsonc
 {
-  "schema": 1, "generator": "barnacle", "version": "0.2.0",
+  "schema": 1, "generator": "barnacle", "version": "0.3.0",
   "id": "…", "createdAt": "2026-12-05T05:39:41.000Z",
   "notes": "Overview page pass before the Q1 launch…",
-  "page": { "url": "https://…/demo.html", "title": "…" },
+  "page": { "url": "https://…/demo.html", "title": "…", "state": { "focused": "…", "zoom": { "dpr": 2, "scale": 1 } } },
   "annotations": [{
     "n": 1, "tool": "box", "kind": "bug", "comment": "Avg. order shows $NaN after \"Refresh data\"",
     "geometry": { "x": 829, "y": 94, "width": 295, "height": 131 },
@@ -228,6 +235,7 @@ Barnacle.version         // "0.2.0"
   "screenshot": { "mode": "dom", "width": 2880, "height": 1838, "scale": 2, "origin": { "x": 0, "y": 0 } },
   "dom": { "bytes": 8296 },
   "meta": null, "user": null
+  // also, when present: "turmeric": { … }, "context": { … }
 }
 ```
 
@@ -237,10 +245,26 @@ Barnacle.version         // "0.2.0"
 
 barnacle makes no network requests until someone sends a report, and then only to the configured destinations. The screenshot renderer is downloaded on the first send, from the same place as `barnacle.js`.
 
-- **Fields**: password inputs, card-number fields and anything matching `redact` (for example, elements with `data-barnacle-redact`) are removed from captured text, attributes, HTML and the DOM snapshot, and blacked out in `'dom'` screenshots.
+- **Fields**: password inputs, card-number fields and anything matching `redact` (for example, elements with `data-barnacle-redact`) are removed from captured text, attributes, HTML and the DOM snapshot, and blacked out in `'dom'` screenshots. This includes the selected text in page state.
+- **Hidden and secret-named inputs**: the value of every `input[type=hidden]` and of any input or textarea whose `name` or `id` matches `redactParams` (`csrf_token`, `api_key`, …) is blanked in `dom.html` (also inside shadow roots) and in element descriptions. The element itself stays.
 - **URLs**: query parameters whose names match `redactParams` are replaced with `[redacted]` everywhere in the report.
 - **Storage**: key names and value lengths only, by default. Cookie values are never captured.
 - **Not redacted**: console messages and failed response bodies are captured as they are. If your app logs secrets, set `captureConsole: false` or `captureFailedBodies: false`. `'tab'` screenshots capture the screen as displayed.
+
+## turmeric
+
+turmeric is a self-hosted analytics and session replay service. barnacle works with it if its SDK is on the page, and doesn't need it: nothing is loaded or required, and without `window.turmeric` none of this happens.
+
+```js
+Barnacle.init({ turmericUrl: 'https://turmeric.example.com' });
+```
+
+- The report gets `turmeric: { sessionId, distinctId, url }`. `url` is `<turmericUrl>/app/sessions/<sessionId>` and needs the `turmericUrl` option.
+- The Markdown summary gets a `Replay:` line with the link.
+- After a send that succeeded for every destination, barnacle calls `turmeric.instance.capture('feedback_submitted', { reportId, marks, kinds, url })`. An error from turmeric never affects the send.
+- Network entries get a `traceId` when the request has a `traceparent` header. turmeric sets it by wrapping `fetch` and XHR, so load turmeric after barnacle; the wrapper then calls barnacle's. A request that bypasses barnacle's wrapper isn't recorded at all.
+
+If turmeric is still starting, `send()` waits up to 300 ms for `turmeric.ready`.
 
 ## Receiving reports on pop
 
@@ -272,6 +296,8 @@ site/vendor/html2canvas.min.js   screenshot renderer (html2canvas-pro, MIT), loa
 site/index.html                  landing page and the `feedback` pop form
 site/demo.html                   demo app used for screenshots
 scripts/capture.mjs              regenerates docs/ (screenshots, sample report, demo video)
+tests/                           Playwright tests (node:test) and the static server they use
+.gitlab-ci.yml                   runs the tests in the Playwright image
 docs/report-format.md            report reference; report.schema.json is the JSON Schema
 pop.toml                         build (esbuild minify + source map into dist/) and deploy
 ```
@@ -279,8 +305,13 @@ pop.toml                         build (esbuild minify + source map into dist/) 
 ```sh
 pop dev                                           # http://127.0.0.1:8888, submissions go to .pop/
 pop deploy --prod
-CHROME=/path/to/chrome node scripts/capture.mjs   # needs playwright-core and pop dev running
+npm install                                       # dev dependencies only: playwright-core, ajv
+CHROME=/path/to/chrome npm test                   # the test suite; without CHROME, playwright-core's own browser
+npm run serve                                     # tests/server.mjs: site/ on :8888, if you don't use pop
+CHROME=/path/to/chrome node scripts/capture.mjs   # needs a server on :8888 (pop dev or npm run serve)
 ffmpeg -i docs/demo.webm -vf "fps=14,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/demo.gif
 ```
+
+The tests drive Chromium against `site/` and validate every report they produce against [`docs/report.schema.json`](docs/report.schema.json). CI runs them in the matching `mcr.microsoft.com/playwright` image; keep its tag in step with the `playwright-core` version in `package.json`.
 
 Development happens on a private GitLab instance; [github.com/shedrachokonofua/barnacle](https://github.com/shedrachokonofua/barnacle) is a read-only mirror.
