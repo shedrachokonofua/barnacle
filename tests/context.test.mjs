@@ -107,7 +107,10 @@ test('cssRules: matched same-origin rules in cascade order, conditions evaluated
     ['.card', 'inline', '(min-width: 600px)', 'background: rgb(240, 240, 250);'],
   ]); // not (max-width: 900px), (min-width: 2000px) or print
   assert.deepEqual(b.map((r) => [r.selector, r.media]), [['.card', undefined], ['.card', undefined], ['.card', '(min-width: 600px)'], ['#c2', undefined]]);
-  assert.match(b.at(-1).declarations, /outline: rgb\(1, 1, 1\) solid 1px/);
+  // Chrome versions order shorthand values differently ("rgb() solid 1px" vs "1px solid rgb()"): compare as a set.
+  const outline = /outline: ([^;]+);/.exec(b.at(-1).declarations);
+  assert.ok(outline, b.at(-1).declarations);
+  assert.deepEqual(outline[1].split(/ (?![^(]*\))/).sort(), ['1px', 'rgb(1, 1, 1)', 'solid']);
 });
 
 test('cssRules: adopted and shadow-root stylesheets, capped at 30', async () => {
