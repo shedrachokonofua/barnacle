@@ -3,15 +3,16 @@
 //   npm run serve                 # tests/server.mjs: site/ on :8888 (or: pop dev)
 //   CHROME=/path/to/chrome node scripts/capture.mjs [http://127.0.0.1:8888]
 //
-// Needs playwright-core (npm install). Writes docs/*.png, docs/sample-*.{json,md} and docs/demo.webm;
+// Needs playwright-core (npm install). Writes docs/images/*.png, docs/sample-*.{json,md} and docs/images/demo.webm;
 // set OUT=some/dir/ to write somewhere else.
 import { chromium } from 'playwright-core';
 import { mkdir, writeFile, rename, readdir, rm } from 'node:fs/promises';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8888').replace(/\/$/, '');
 const OUT = process.env.OUT || new URL('../docs/', import.meta.url).pathname;
+const IMG = OUT + 'images/';
 const exe = process.env.CHROME;
-await mkdir(OUT, { recursive: true });
+await mkdir(IMG, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: exe });
 const W = 1440, H = 900;
@@ -77,7 +78,7 @@ async function annotate(p, { slow = 0 } = {}) {
   const aovMarker = await (await root(p)).evaluateHandle((rt) => rt.querySelectorAll('.mk')[1]);
   await aovMarker.asElement().click();
   await p.waitForTimeout(100);
-  await p.screenshot({ path: OUT + 'hero.png' });
+  await p.screenshot({ path: IMG + 'hero.png' });
 
   // 2. Panel with notes.
   await p.keyboard.press('Escape');
@@ -86,7 +87,7 @@ async function annotate(p, { slow = 0 } = {}) {
   await r.evaluate((rt) => rt.querySelector('.notes').focus());
   await type(p, 'Overview page pass before the Q1 launch. AOV bug is the blocker.');
   await p.waitForTimeout(100);
-  await p.screenshot({ path: OUT + 'panel.png' });
+  await p.screenshot({ path: IMG + 'panel.png' });
 
   // 3. The output: capture what a destination receives.
   await p.evaluate(() => Barnacle.init({ destinations: [(report, files) => { window.__out = { report, files }; }] }));
@@ -97,8 +98,8 @@ async function annotate(p, { slow = 0 } = {}) {
     const { report, files } = window.__out;
     return { report, markdown: files.markdown, screenshot: await b64(files.screenshot), marks: await Promise.all(files.marks.map(async (m) => ({ name: m.name, data: await b64(m.blob) }))) };
   });
-  await writeFile(OUT + 'output-screenshot.png', Buffer.from(out.screenshot, 'base64'));
-  for (const m of out.marks) await writeFile(OUT + 'output-' + m.name, Buffer.from(m.data, 'base64'));
+  await writeFile(IMG + 'output-screenshot.png', Buffer.from(out.screenshot, 'base64'));
+  for (const m of out.marks) await writeFile(IMG + 'output-' + m.name, Buffer.from(m.data, 'base64'));
   await writeFile(OUT + 'sample-report.json', JSON.stringify(out.report, null, 2));
   await writeFile(OUT + 'sample-summary.md', out.markdown);
   await p.close();
@@ -116,7 +117,7 @@ async function annotate(p, { slow = 0 } = {}) {
   await p.mouse.move(t.x + 300, t.y + t.height / 2); await p.waitForTimeout(150);
   const top = t.y - 230;
   const card = await box(p, '[data-testid="recent-orders"]');
-  await p.screenshot({ path: OUT + 'picker.png', clip: { x: card.x - 24, y: top, width: card.width + 48, height: H - top } });
+  await p.screenshot({ path: IMG + 'picker.png', clip: { x: card.x - 24, y: top, width: card.width + 48, height: H - top } });
   await p.close();
 }
 
@@ -127,13 +128,13 @@ async function annotate(p, { slow = 0 } = {}) {
   const g = await (await root(p)).evaluate((rt) => { const r = rt.querySelector('.grip').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
   await p.mouse.move(...g); await p.mouse.down(); await p.mouse.move(W - 10, 260, { steps: 15 }); await p.mouse.up();
   await p.waitForTimeout(250);
-  await p.screenshot({ path: OUT + 'docked.png', clip: { x: W - 520, y: 0, width: 520, height: H } });
+  await p.screenshot({ path: IMG + 'docked.png', clip: { x: W - 520, y: 0, width: 520, height: H } });
   await p.close();
 }
 
 // 6. Video of the whole flow.
 {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: OUT + 'video-tmp', size: { width: 1280, height: 800 } } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: IMG + 'video-tmp', size: { width: 1280, height: 800 } } });
   await ctx.addInitScript(CURSOR);
   const p = await ctx.newPage();
   await fresh(p); await p.waitForTimeout(600);
@@ -146,10 +147,10 @@ async function annotate(p, { slow = 0 } = {}) {
   await r.evaluate((rt) => [...rt.querySelectorAll('.panel .btn')].find((b) => /Send/.test(b.textContent)).click());
   await p.waitForTimeout(3000);
   await ctx.close();
-  const [f] = await readdir(OUT + 'video-tmp');
-  await rename(OUT + 'video-tmp/' + f, OUT + 'demo.webm');
-  await rm(OUT + 'video-tmp', { recursive: true });
+  const [f] = await readdir(IMG + 'video-tmp');
+  await rename(IMG + 'video-tmp/' + f, IMG + 'demo.webm');
+  await rm(IMG + 'video-tmp', { recursive: true });
 }
 
 await browser.close();
-console.log('wrote', (await readdir(OUT)).join(', '));
+console.log('wrote', (await readdir(IMG)).join(', '), '+ sample-report.json, sample-summary.md');

@@ -1,5 +1,5 @@
-// Tiny static server for the tests (and for scripts/capture.mjs): serves site/ at /, tests/fixtures/ at
-// /fixtures/, answers POST /feedback like a pop form would, and returns 404 JSON for /api/*.
+// Tiny static server for the tests (and for scripts/capture.mjs): serves site/ at /, plus src/barnacle.js
+// and vendor/ the way the pop build lays them out, tests/fixtures/ at /fixtures/, answers POST /feedback like a pop form would, and returns 404 JSON for /api/*.
 //
 //   node tests/server.mjs [port]     # default 8888
 import { createServer } from 'node:http';
@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = fileURLToPath(new URL('../site/', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
+const SRC = fileURLToPath(new URL('../src/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../vendor/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 async function file(root, rel) {
@@ -29,8 +31,11 @@ export async function startServer(port = 0) {
       return send(200, 'ok');
     }
     if (url.pathname.startsWith('/api/')) return send(url.pathname === '/api/ok' ? 200 : 404, '{"error":"not found"}', 'application/json');
-    const fx = url.pathname.startsWith('/fixtures/');
-    const f = await file(fx ? FIXTURES : SITE, fx ? url.pathname.slice(10) : url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+    const path = url.pathname;
+    const f = path.startsWith('/fixtures/') ? await file(FIXTURES, path.slice(10))
+      : path.startsWith('/vendor/') ? await file(VENDOR, path.slice(8))
+      : path === '/barnacle.js' ? await file(SRC, 'barnacle.js')
+      : await file(SITE, path === '/' ? 'index.html' : path.slice(1));
     if (!f) return send(404, 'not found');
     send(200, f.body, f.type, { 'access-control-allow-origin': '*' });
   });
