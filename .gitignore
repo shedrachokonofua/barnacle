@@ -1,3 +1,4 @@
 .pop/
 dist/
 docs/demo.webm
+node_modules/

@@ -1,0 +1,15 @@
+# The image tag must match the playwright-core version pinned in package.json.
+test:
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  variables:
+    npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+  script:
+    - npm ci
+    - npm test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH

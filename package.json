@@ -1,0 +1,17 @@
+{
+  "name": "barnacle",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Embeddable page-feedback widget. The widget itself (site/barnacle.js) has no dependencies; these are for tests and docs scripts.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "serve": "node tests/server.mjs 8888"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "playwright-core": "1.65.2"
+  },
+  "engines": { "node": ">=22" }
+}
