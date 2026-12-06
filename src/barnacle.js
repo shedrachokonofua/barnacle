@@ -9,7 +9,7 @@
   'use strict';
   if (window.Barnacle && window.Barnacle.version) return;
 
-  const VERSION = '0.3.2';
+  const VERSION = '0.3.3';
   const SCHEMA = 1;
   const script = document.currentScript;
   const scriptURL = script && script.src ? new URL(script.src, location.href) : null;
@@ -562,14 +562,17 @@
       f = { ref: null, selector: p ? p.selector : null, x: a.geometry.x, y: a.geometry.y, last: [0, 0] };
       follow.set(a.id, f);
     }
+    if (!f.ref && !f.selector) return f.last; // drawn on the page itself: nothing to follow
     let el = f.ref && f.ref.deref();
     if ((!el || !el.isConnected) && f.selector) { el = safe(() => document.querySelector(f.selector), null); f.ref = el ? new WeakRef(el) : null; }
-    if (!el || !el.isConnected) return f.last;
-    const r = el.getBoundingClientRect();
-    if (!r.width && !r.height) return f.last; // hidden for now: stay where it was last seen
+    // Gone, collapsed or invisible (a closed drawer, menu or tab): hide the mark until its element is back.
+    const r = el && el.isConnected ? el.getBoundingClientRect() : null;
+    f.hidden = !r || (!r.width && !r.height) || !safe(() => (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true), true);
+    if (f.hidden) return f.last;
     f.last = [Math.round(r.left + scrollX - f.x), Math.round(r.top + scrollY - f.y)];
     return dom && pinned(el) ? [Math.round(r.left - f.x), Math.round(r.top - f.y)] : f.last;
   }
+  const hidden = (a) => { const f = follow.get(a.id); return !!(f && f.hidden); };
   function moved(a, [dx, dy]) {
     if (!dx && !dy) return a;
     const g = a.geometry;
@@ -893,6 +896,7 @@ textarea:focus{border-color:#3b82f6}
     ui.capture.style.display = S.open && !S.busy && DRAW_TOOLS.includes(S.tool) ? 'block' : 'none';
     ui.capture.style.cursor = S.tool === 'pin' ? 'copy' : 'crosshair';
     if (!picking() || S.editing) clearHover();
+    watchPage(S.open);
     renderShapes();
     renderChrome();
   }
@@ -913,8 +917,10 @@ textarea:focus{border-color:#3b82f6}
       svg.append(g);
       const [x, y] = anchor(a);
       const mk = h('div', { class: 'mk', style: { left: x + d[0] + 'px', top: y + d[1] + 'px', background: a.color }, title: a.comment || 'No comment', onclick: () => { S.editing = { id: a.id }; render(); } }, String(i + 1));
+      const off = hidden(a);
+      if (off) { g.style.display = 'none'; mk.style.display = 'none'; }
       layer.append(mk);
-      ui.placed.push({ a, g, mk, d });
+      ui.placed.push({ a, g, mk, d, off });
     });
     ui.drawingG = svgEl('g', {});
     svg.append(ui.drawingG);
@@ -969,7 +975,8 @@ textarea:focus{border-color:#3b82f6}
     followFrame = requestAnimationFrame(() => {
       followFrame = 0;
       for (const p of ui.placed || []) {
-        const d = shift(p.a);
+        const d = shift(p.a), off = hidden(p.a);
+        if (off !== p.off) { p.off = off; p.g.style.display = p.mk.style.display = off ? 'none' : ''; }
         if (d[0] === p.d[0] && d[1] === p.d[1]) continue;
         p.d = d;
         p.g.setAttribute('transform', `translate(${d[0]} ${d[1]})`);
@@ -981,6 +988,13 @@ textarea:focus{border-color:#3b82f6}
   }
   addEventListener('scroll', refollow, { capture: true, passive: true });
   addEventListener('resize', refollow);
+  // Drawers, menus and tabs open and close without scrolling: also look again after DOM changes and transitions.
+  for (const t of ['transitionend', 'animationend']) addEventListener(t, refollow, true);
+  let watcher = null;
+  function watchPage(on) {
+    if (on && !watcher && document.body) { watcher = new MutationObserver(refollow); watcher.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-hidden', 'aria-expanded', 'data-state'] }); }
+    else if (!on && watcher) { watcher.disconnect(); watcher = null; }
+  }
 
   const canSend = () => !S.busy && (S.annotations.length > 0 || S.notes.trim() !== '');
 
@@ -1164,14 +1178,14 @@ textarea:focus{border-color:#3b82f6}
     const here = currentUrl();
     const items = S.annotations.map((a, i) => h('div', { class: 'item', onclick: () => {
       if (a.url !== here) { location.href = a.url; return; }
-      const b = bbox(a); scrollTo({ top: Math.max(0, b.y - 120), behavior: 'smooth' }); S.editing = { id: a.id }; render();
+      const b = bbox(moved(a, shift(a))); if (!hidden(a)) scrollTo({ top: Math.max(0, b.y - 120), behavior: 'smooth' }); S.editing = { id: a.id }; render();
     } },
       h('div', { class: 'n', style: { background: a.color } }, String(i + 1)),
       h('div', { class: 'c' },
         h('div', { class: 'k' }, `${a.kind} · ${a.tool}`),
         h('div', { class: 'm' }, a.comment || h('i', { style: { color: '#6b7280' } }, 'No comment')),
         h('div', { class: 'tgt' }, targetLine(a)),
-        a.url !== here ? h('div', { class: 'other' }, '↗ ' + a.url.replace(location.origin, '')) : null)));
+        a.url !== here ? h('div', { class: 'other' }, '↗ ' + a.url.replace(location.origin, '')) : hidden(a) ? h('div', { class: 'other' }, 'Not on screen: its element is hidden or closed') : null)));
     return h('div', { class: 'ui panel' },
       h('header', {}, h('span', {}, `Feedback · ${S.annotations.length}`), h('button', { class: 'ib', title: 'Close panel', onclick: () => { S.panel = false; render(); } }, icon('close'))),
       h('div', { class: 'body' },
@@ -1639,7 +1653,8 @@ textarea:focus{border-color:#3b82f6}
     else {
       try {
         const shot = cfg.screenshot === 'tab' ? await tabShot() : await domShot();
-        const placed = here.map((a) => moved(a, shift(a, !shot.burned)));
+        // Marks whose element isn't on screen have nothing under them to show: no burn, no crop.
+        const placed = here.map((a) => [a, shift(a, !shot.burned)]).filter(([a]) => !hidden(a)).map(([a, d]) => moved(a, d));
         if (!shot.burned) burn(shot, placed);
         marks = await cropMarks(shot, placed);
         screenshot = await toBlob(shot.canvas);

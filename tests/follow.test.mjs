@@ -1,7 +1,7 @@
 // Marks stay on their element when it moves without the page: sticky bars, scrolled containers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { env, open, pin, pick, center, report } from './helpers.mjs';
+import { env, open, pin, pick, center, report, send } from './helpers.mjs';
 
 const e = env();
 const fresh = async () => { const p = await e.page('/fixtures/sticky.html'); await open(p); return p; };
@@ -67,4 +67,47 @@ test('after a reload, an element mark finds its element again', async () => {
   await p.reload(); await p.waitForFunction(() => document.querySelector('barnacle-feedback')?.shadowRoot.querySelector('.mk'));
   await p.evaluate(() => scrollTo(0, 1200)); await settle(p);
   near(await badge(p, 1), await corner(p, '#n2'), 'after reload and scroll');
+});
+
+const shown = (p, n) => p.evaluate((n) => getComputedStyle(document.querySelector('barnacle-feedback').shadowRoot.querySelectorAll('.mk')[n - 1]).display !== 'none', n);
+const shapeShown = (p, n) => p.evaluate((n) => document.querySelector('barnacle-feedback').shadowRoot.querySelectorAll('svg.shapes > g')[n - 1].style.display !== 'none', n);
+
+test('a mark in a drawer hides while the drawer is closed and comes back with it', async () => {
+  const p = await fresh();
+  const [x, y] = await center(p, '#d1');
+  await pick(p, x, y, 'receipts link');
+  const [px, py] = await center(p, '#title');
+  await pin(p, px, py, 'page mark');
+  await p.evaluate(() => document.getElementById('drawer').classList.add('closed')); await settle(p); await settle(p);
+  assert.equal(await shown(p, 1), false, 'drawer mark hidden');
+  assert.equal(await shapeShown(p, 1), false, 'its outline too');
+  assert.equal(await shown(p, 2), true, 'page mark untouched');
+  await p.evaluate(() => document.getElementById('drawer').classList.remove('closed')); await settle(p); await settle(p);
+  assert.equal(await shown(p, 1), true);
+  near(await badge(p, 1), await corner(p, '#d1'), 'back on its element');
+});
+
+test('a drawer that is torn down and rebuilt: the mark finds the new element', async () => {
+  const p = await fresh();
+  const [x, y] = await center(p, '#d1');
+  await pick(p, x, y, 'receipts link');
+  await p.evaluate(() => document.getElementById('drawer').remove()); await settle(p); await settle(p);
+  assert.equal(await shown(p, 1), false);
+  await p.evaluate(() => { const d = document.createElement('div'); d.id = 'drawer'; d.innerHTML = '<button id="d1">Receipts</button>'; document.body.append(d); });
+  await settle(p); await settle(p);
+  assert.equal(await shown(p, 1), true);
+  near(await badge(p, 1), await corner(p, '#d1'), 'on the rebuilt element');
+});
+
+test('a faded-out drawer hides its marks, and the screenshot leaves them out', async () => {
+  const p = await fresh();
+  const [x, y] = await center(p, '#d2');
+  await pin(p, x, y, 'in drawer');
+  await p.evaluate(() => document.getElementById('drawer').classList.add('faded')); await settle(p); await settle(p);
+  assert.equal(await shown(p, 1), false);
+  const out = await send(p, { screenshot: 'dom' });
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.marks, []);
+  assert.equal(out.report.annotations[0].mark, null);
+  assert.equal(out.report.annotations[0].targets.primary.selector, '#d2'); // still reported
 });

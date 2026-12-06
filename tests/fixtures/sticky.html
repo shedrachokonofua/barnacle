@@ -13,6 +13,9 @@
   .tall { height: 2400px; }
   #box { height: 200px; overflow: auto; border: 1px solid #999; }
   #box p { margin: 0; height: 60px; }
+  #drawer { position: fixed; right: 0; top: 80px; width: 300px; height: 400px; background: #eee; padding: 20px; box-sizing: border-box; }
+  #drawer.closed { display: none; }
+  #drawer.faded { opacity: 0; }
 </style>
 </head>
 <body>
@@ -24,5 +27,6 @@
     <div class="tall"></div>
   </main>
 </div>
+<div id="drawer"><button id="d1">Receipts</button><p id="d2">Passed verify</p></div>
 </body>
 </html>
