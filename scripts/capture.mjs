@@ -69,6 +69,24 @@ async function annotate(p, { slow = 0 } = {}) {
   await p.mouse.click(exp.x + 20, exp.y + 12);
   await type(p, 'Export throws (see errors)', slow ? 28 : 0); await save(p);
   await p.keyboard.press('v');
+  await commentOnText(p, { slow });
+  await type(p, '"2 min ago" is wrong: this data refreshes hourly', slow ? 28 : 0); await save(p);
+}
+
+// Select part of the page subtitle with the mouse, as a person would, then press the Comment bubble.
+async function commentOnText(p, { slow = 0 } = {}) {
+  const steps = slow ? 25 : 6;
+  const [sx, sy, ex] = await p.evaluate(() => {
+    const n = document.querySelector('.sub').firstChild, i = n.data.indexOf('updated');
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, n.data.length);
+    const b = r.getBoundingClientRect(); return [b.left + 1, b.top + b.height / 2, b.right + 2];
+  });
+  await p.mouse.move(sx, sy, { steps }); await p.mouse.down();
+  await p.mouse.move(ex, sy, { steps: slow ? 30 : 8 }); await p.mouse.up();
+  await p.waitForTimeout(slow ? 700 : 80);
+  const bubble = await (await root(p)).evaluate((rt) => { const r = rt.querySelector('.bubble').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await p.mouse.move(...bubble, { steps }); await p.waitForTimeout(slow ? 300 : 0);
+  await p.mouse.click(...bubble);
 }
 
 // 1. Hero: marks + an open comment.
@@ -121,7 +139,20 @@ async function annotate(p, { slow = 0 } = {}) {
   await p.close();
 }
 
-// 5. Docked vertical toolbar.
+// 5. A comment on text: the highlighted passage with its comment open.
+{
+  const p = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
+  await fresh(p);
+  await p.keyboard.press('Alt+Shift+KeyF'); await p.keyboard.press('v'); // browse: the page selects text normally
+  await commentOnText(p);
+  await type(p, '"2 min ago" is wrong: this data refreshes hourly');
+  await p.waitForTimeout(120);
+  const head = await box(p, '.sub');
+  await p.screenshot({ path: IMG + 'text.png', clip: { x: Math.max(0, head.x - 40), y: Math.max(0, head.y - 70), width: 560, height: 300 } });
+  await p.close();
+}
+
+// 6. Docked vertical toolbar.
 {
   const p = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
   await fresh(p); await annotate(p);
@@ -132,7 +163,7 @@ async function annotate(p, { slow = 0 } = {}) {
   await p.close();
 }
 
-// 6. Video of the whole flow.
+// 7. Video of the whole flow.
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: IMG + 'video-tmp', size: { width: 1280, height: 800 } } });
   await ctx.addInitScript(CURSOR);

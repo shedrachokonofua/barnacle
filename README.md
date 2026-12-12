@@ -43,6 +43,8 @@ A screenshot with "this looks wrong" usually takes a few rounds of questions bef
 
 Each mark has a number, a color, a comment and a type: bug, change or question.
 
+![A comment on highlighted text](docs/images/text.png)
+
 Text marks work like comments in a document editor. The passage is highlighted and the report quotes it (`quote`: the exact text plus up to 32 characters either side). The highlight follows the text when the page reflows or re-renders it, is found again from the quote after a reload, and hides while the text is gone. Text inside a redacted element is quoted as `[redacted]`.
 
 Marks stay on what they were placed on: a mark on a sticky header, a scrolled container or a drawer moves with it and hides while it's closed. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves a comment, <kbd>Esc</kbd> cancels, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> removes the last mark on the page.
@@ -116,9 +118,9 @@ Avg. order shows $NaN after "Refresh data"
 
 ![Full-page screenshot with marks](docs/images/output-screenshot.png)
 
-| | | | |
-|---|---|---|---|
-| ![mark 1](docs/images/output-mark-1.png) | ![mark 2](docs/images/output-mark-2.png) | ![mark 3](docs/images/output-mark-3.png) | ![mark 4](docs/images/output-mark-4.png) |
+| | | | | |
+|---|---|---|---|---|
+| ![mark 1](docs/images/output-mark-1.png) | ![mark 2](docs/images/output-mark-2.png) | ![mark 3](docs/images/output-mark-3.png) | ![mark 4](docs/images/output-mark-4.png) | ![mark 5](docs/images/output-mark-5.png) |
 
 </details>
 
