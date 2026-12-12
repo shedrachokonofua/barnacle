@@ -38,9 +38,14 @@ A screenshot with "this looks wrong" usually takes a few rounds of questions bef
 | Draw | <kbd>P</kbd> | A freehand stroke and the elements inside its bounds |
 | Pin | <kbd>N</kbd> | A point and the element under it |
 | Pick element | <kbd>E</kbd> | One element. Hover to highlight, <kbd>↑</kbd>/<kbd>↓</kbd> to move to the parent or back, click to select |
-| Browse | <kbd>V</kbd> | Nothing. Use the page normally (open a menu, change state) with the toolbar still open |
+| Comment on text | <kbd>T</kbd> | A passage of text: select it and the mark is made. The quote and the element that contains it |
+| Browse | <kbd>V</kbd> | Nothing. Use the page normally (open a menu, change state) with the toolbar still open. Selecting text shows a **Comment** button beside it |
 
-Each mark has a number, a color, a comment and a type: bug, change or question. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves a comment, <kbd>Esc</kbd> cancels, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> removes the last mark on the page.
+Each mark has a number, a color, a comment and a type: bug, change or question.
+
+Text marks work like comments in a document editor. The passage is highlighted and the report quotes it (`quote`: the exact text plus up to 32 characters either side). The highlight follows the text when the page reflows or re-renders it, is found again from the quote after a reload, and hides while the text is gone. Text inside a redacted element is quoted as `[redacted]`.
+
+Marks stay on what they were placed on: a mark on a sticky header, a scrolled container or a drawer moves with it and hides while it's closed. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves a comment, <kbd>Esc</kbd> cancels, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> removes the last mark on the page.
 
 ![Element picker with selector label](docs/images/picker.png)
 

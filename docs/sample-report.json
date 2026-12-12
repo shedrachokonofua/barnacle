@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "generator": "barnacle",
-  "version": "0.3.3",
-  "id": "713a6b1a-e83d-4e47-9318-4c5b80aa7c87",
-  "createdAt": "2026-12-06T17:57:05.310Z",
+  "version": "0.4.0",
+  "id": "672dee75-b74a-4534-b84d-0c4e4e17f9b0",
+  "createdAt": "2026-12-12T12:54:10.251Z",
   "notes": "Overview page pass before the Q1 launch. AOV bug is the blocker.",
   "page": {
     "url": "http://127.0.0.1:8888/demo.html",
@@ -18,14 +18,14 @@
   "annotations": [
     {
       "n": 1,
-      "id": "bb87e21f-5bfc-4a3c-bf64-a571ec9d145e",
+      "id": "49d5ef5f-3e72-44a3-b724-b7bacb0be412",
       "tool": "box",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Avg. order shows $NaN after \"Refresh data\"",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-06T17:57:03.688Z",
+      "createdAt": "2026-12-12T12:54:08.598Z",
       "geometry": {
         "x": 829,
         "y": 94,
@@ -163,14 +163,14 @@
     },
     {
       "n": 2,
-      "id": "eed1387b-b848-4846-ad59-d3c72fa87680",
+      "id": "7805a586-6dd4-4b1d-af11-79eb8d1b384c",
       "tool": "arrow",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Failed orders need a retry action",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-06T17:57:03.902Z",
+      "createdAt": "2026-12-12T12:54:08.796Z",
       "geometry": {
         "x1": 1201,
         "y1": 786,
@@ -269,14 +269,14 @@
     },
     {
       "n": 3,
-      "id": "6cbb6d99-7bac-457d-819c-e937e8253cd4",
+      "id": "34d38289-5942-48d5-b079-cbe00397955f",
       "tool": "pen",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Label the peak (Black Friday)",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-06T17:57:04.604Z",
+      "createdAt": "2026-12-12T12:54:09.499Z",
       "geometry": {
         "points": [
           [
@@ -514,14 +514,14 @@
     },
     {
       "n": 4,
-      "id": "bd38a135-c287-47b7-a285-e7a6f18a79f6",
+      "id": "1b71cc7e-5881-438c-b26a-808aab5e0752",
       "tool": "element",
       "kind": "bug",
       "color": "#ef4444",
       "comment": "Export throws (see errors)",
       "url": "http://127.0.0.1:8888/demo.html",
       "title": "Tidepool · Overview",
-      "createdAt": "2026-12-06T17:57:04.785Z",
+      "createdAt": "2026-12-12T12:54:09.698Z",
       "geometry": {
         "x": 1180,
         "y": 34,
@@ -621,7 +621,7 @@
     }
   ],
   "environment": {
-    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
     "platform": "macOS",
     "language": "en-US",
     "timezone": "America/Toronto",
@@ -649,7 +649,7 @@
     "connection": {
       "effectiveType": "4g",
       "rtt": 50,
-      "downlink": 1.45
+      "downlink": 1.55
     },
     "deviceMemory": 32,
     "cores": 12,
@@ -657,7 +657,7 @@
   },
   "errors": [
     {
-      "time": "2026-12-06T17:57:03.218Z",
+      "time": "2026-12-12T12:54:08.129Z",
       "type": "error",
       "message": "Uncaught TypeError: Cannot read properties of undefined (reading 'rows')",
       "source": "http://127.0.0.1:8888/demo.html",
@@ -668,18 +668,18 @@
   ],
   "console": [
     {
-      "time": "2026-12-06T17:57:03.172Z",
+      "time": "2026-12-12T12:54:08.084Z",
       "level": "error",
       "message": "aov: division by zero {orders: 0, revenue: 84210}"
     }
   ],
   "network": [
     {
-      "time": "2026-12-06T17:57:03.172Z",
+      "time": "2026-12-12T12:54:08.083Z",
       "type": "fetch",
       "method": "GET",
       "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
-      "duration": 25,
+      "duration": 22,
       "status": 404,
       "ok": false,
       "body": "{\"error\":\"not found\"}"
@@ -687,13 +687,13 @@
   ],
   "breadcrumbs": [
     {
-      "time": "2026-12-06T17:57:03.172Z",
+      "time": "2026-12-12T12:54:08.082Z",
       "type": "click",
       "selector": "#refresh",
       "text": "Refresh data"
     },
     {
-      "time": "2026-12-06T17:57:03.203Z",
+      "time": "2026-12-12T12:54:08.116Z",
       "type": "click",
       "selector": "#export",
       "text": "Export CSV"
@@ -703,13 +703,13 @@
     "navigation": {
       "type": "reload",
       "ttfb": 1,
-      "domContentLoaded": 17,
-      "load": 17,
+      "domContentLoaded": 15,
+      "load": 15,
       "transferSize": 8448
     },
     "vitals": {
       "cls": 0.02,
-      "lcp": 40
+      "lcp": 256
     },
     "memory": {
       "usedMB": 5.4,
@@ -718,17 +718,17 @@
     "resources": 2,
     "slowest": [
       {
-        "url": "http://127.0.0.1:8888/barnacle.js",
-        "ms": 1,
-        "type": "script"
-      },
-      {
         "url": "http://127.0.0.1:8888/api/metrics?range=30d&token=%5Bredacted%5D",
         "ms": 1,
         "type": "fetch"
+      },
+      {
+        "url": "http://127.0.0.1:8888/barnacle.js",
+        "ms": 1,
+        "type": "script"
       }
     ],
-    "uptimeMs": 2715
+    "uptimeMs": 2739
   },
   "storage": {
     "localStorage": {},

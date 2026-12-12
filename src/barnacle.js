@@ -9,7 +9,7 @@
   'use strict';
   if (window.Barnacle && window.Barnacle.version) return;
 
-  const VERSION = '0.3.3';
+  const VERSION = '0.4.0';
   const SCHEMA = 1;
   const script = document.currentScript;
   const scriptURL = script && script.src ? new URL(script.src, location.href) : null;
@@ -495,6 +495,7 @@
   function targetsFor(a, el) {
     const g = a.geometry;
     if (a.tool === 'element') return { primary: describe(el), container: describe(el.parentElement, false) };
+    if (a.tool === 'text') { const p = elementOf(el.commonAncestorContainer); return { primary: describe(p), container: describe(p.parentElement, false) }; }
     if (a.tool === 'pin') return { primary: describe(pageAt(g.x, g.y)) };
     if (a.tool === 'arrow') return { primary: describe(pageAt(g.x2, g.y2)), from: describe(pageAt(g.x1, g.y1), false) };
     const b = bbox(a);
@@ -523,7 +524,7 @@
 
   function bbox(a) {
     const g = a.geometry;
-    if (a.tool === 'box' || a.tool === 'element') return { x: g.x, y: g.y, width: g.width, height: g.height };
+    if (a.tool === 'box' || a.tool === 'element' || a.tool === 'text') return { x: g.x, y: g.y, width: g.width, height: g.height };
     if (a.tool === 'pin') return { x: g.x - 60, y: g.y - 40, width: 120, height: 80 };
     const pts = a.tool === 'arrow' ? [[g.x1, g.y1], [g.x2, g.y2]] : g.points;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -534,12 +535,113 @@
     const g = a.geometry;
     if (a.tool === 'arrow') return [g.x1, g.y1];
     if (a.tool === 'pen') return g.points[0];
+    if (a.tool === 'text' && g.lines && g.lines.length) { const [x, y, , hh] = g.lines[0]; return [Math.max(12, x - 15), y + hh / 2]; } // in the margin, clear of the text
     return [g.x, g.y];
   }
 
   // Marks follow the element they were placed on, so one on a sticky or fixed bar, or inside a scrolled container,
   // stays on it. a.geometry keeps the page coordinates from when the mark was made; shift() says how far it has moved.
-  const follow = new Map(); // id -> { ref, selector, x, y, last }
+  const follow = new Map(); // id -> { ref, selector, x, y, last } | text: { range, quote, lines, last }
+
+  // ----- text marks: a Range while the page keeps it, re-found by its quote (W3C TextQuoteSelector: exact text plus
+  // up to 32 characters either side) when the page re-renders it or after a reload.
+  const SKIP_TEXT = /^(script|style|noscript|template|textarea|option)$/;
+  function textIndex() {
+    const nodes = [], starts = []; let text = '';
+    if (!document.body) return { nodes, starts, text };
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement && SKIP_TEXT.test(n.parentElement.localName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    for (let n; (n = w.nextNode());) { nodes.push(n); starts.push(text.length); text += n.data; }
+    return { nodes, starts, text };
+  }
+  function offsetOf(ix, node, off) {
+    if (node.nodeType !== 3) { // an element boundary: the first text at or after it
+      const c = node.childNodes[off] || null;
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      w.currentNode = c || node;
+      if (!c) { let t = w.nextNode(); while (t && node.contains(t)) t = w.nextNode(); node = t; } else node = c.nodeType === 3 ? c : w.nextNode();
+      off = 0;
+      if (!node) return ix.text.length;
+    }
+    const i = ix.nodes.indexOf(node);
+    return i < 0 ? -1 : ix.starts[i] + off;
+  }
+  function rangeAt(ix, start, end) {
+    const find = (o, isEnd) => {
+      let lo = 0, hi = ix.starts.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ix.starts[mid] < o || (!isEnd && ix.starts[mid] === o)) lo = mid; else hi = mid - 1; }
+      return [ix.nodes[lo], o - ix.starts[lo]];
+    };
+    const r = document.createRange();
+    r.setStart(...find(start, false)); r.setEnd(...find(end, true));
+    return r;
+  }
+  function quoteOf(range) {
+    const ix = textIndex();
+    const s0 = offsetOf(ix, range.startContainer, range.startOffset), e0 = offsetOf(ix, range.endContainer, range.endOffset);
+    const exact = s0 >= 0 && e0 > s0 ? ix.text.slice(s0, e0) : range.toString();
+    return { exact: trunc(exact, 5000), prefix: s0 > 0 ? ix.text.slice(Math.max(0, s0 - 32), s0) : '', suffix: e0 >= 0 ? ix.text.slice(e0, e0 + 32) : '' };
+  }
+  function findQuote(q) {
+    if (!q || !q.exact || q.exact === '[redacted]') return null;
+    const ix = textIndex();
+    let best = null, bestScore = -1;
+    for (let i = ix.text.indexOf(q.exact), seen = 0; i >= 0 && seen < 200; i = ix.text.indexOf(q.exact, i + 1), seen++) {
+      let score = 0;
+      const before = ix.text.slice(Math.max(0, i - q.prefix.length), i), after = ix.text.slice(i + q.exact.length, i + q.exact.length + q.suffix.length);
+      while (score < before.length && before[before.length - 1 - score] === q.prefix[q.prefix.length - 1 - score]) score++;
+      let k = 0; while (k < after.length && after[k] === q.suffix[k]) k++;
+      score += k;
+      if (score > bestScore) { best = i; bestScore = score; }
+    }
+    return best == null ? null : rangeAt(ix, best, best + q.exact.length);
+  }
+  // One rect per line of the range, from its text only (a range's own client rects include whole element boxes).
+  function lineRects(range, ox, oy) {
+    const rects = [];
+    const root = range.commonAncestorContainer;
+    const add = (r) => { if (r.width > 0.5 && r.height > 0.5) rects.push([r.left + ox, r.top + oy, r.width, r.height]); };
+    if (root.nodeType === 3) { for (const r of range.getClientRects()) add(r); }
+    else {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n; (n = w.nextNode());) {
+        if (!range.intersectsNode(n) || !n.data.trim()) continue;
+        const sub = document.createRange();
+        sub.selectNodeContents(n);
+        if (n === range.startContainer) sub.setStart(n, range.startOffset);
+        if (n === range.endContainer) sub.setEnd(n, range.endOffset);
+        for (const r of sub.getClientRects()) add(r);
+      }
+    }
+    rects.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    const out = [];
+    for (const r of rects) {
+      const l = out[out.length - 1];
+      if (l && Math.abs(l[1] - r[1]) < 3 && Math.abs(l[3] - r[3]) < 6 && r[0] <= l[0] + l[2] + 6) { const x2 = Math.max(l[0] + l[2], r[0] + r[2]); l[1] = Math.min(l[1], r[1]); l[2] = x2 - l[0]; }
+      else out.push([...r]);
+    }
+    return out.map((r) => r.map(Math.round));
+  }
+  const linesBox = (lines) => {
+    const x = Math.min(...lines.map((l) => l[0])), y = Math.min(...lines.map((l) => l[1]));
+    return { x, y, width: Math.max(...lines.map((l) => l[0] + l[2])) - x, height: Math.max(...lines.map((l) => l[1] + l[3])) - y };
+  };
+  const elementOf = (n) => (n && n.nodeType === 1 ? n : n && n.parentElement);
+  function shiftText(a, f, dom) {
+    let r = f.range;
+    const intact = r && !r.collapsed && r.startContainer.isConnected && r.endContainer.isConnected && (!a.quote || a.quote.exact === '[redacted]' || r.toString() === a.quote.exact);
+    if (!intact) {
+      const t = Date.now();
+      if (!f.triedAt || t - f.triedAt > 400) { f.triedAt = t; r = f.range = safe(() => findQuote(a.quote), null); } else r = null;
+    }
+    const el = r && elementOf(r.commonAncestorContainer);
+    const ok = el && safe(() => (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true), true);
+    const lines = ok ? lineRects(r, dom && pinned(el) ? 0 : scrollX, dom && pinned(el) ? 0 : scrollY) : [];
+    f.hidden = !lines.length;
+    if (f.hidden) return f.last;
+    f.lines = lines;
+    const b = linesBox(lines);
+    return (f.last = [b.x - a.geometry.x, b.y - a.geometry.y]);
+  }
   const followEl = (a, g) => a.tool === 'pin' ? pageAt(g.x, g.y) : a.tool === 'arrow' ? pageAt(g.x2, g.y2) : (() => { const b = bbox(a); return pageAt(b.x + b.width / 2, b.y + b.height / 2); })();
   function track(a, el) {
     if (!el || el === document.documentElement || el === document.body) return;
@@ -557,6 +659,7 @@
   // at scroll 0, where a fixed or stuck element sits at its viewport position.
   function shift(a, dom) {
     let f = follow.get(a.id);
+    if (a.tool === 'text') { if (!f) follow.set(a.id, (f = { range: null, last: [0, 0] })); return shiftText(a, f, dom); }
     if (!f) { // after a reload: an element mark can find its element again
       const p = a.tool === 'element' && a.targets && a.targets.primary;
       f = { ref: null, selector: p ? p.selector : null, x: a.geometry.x, y: a.geometry.y, last: [0, 0] };
@@ -572,8 +675,11 @@
     f.last = [Math.round(r.left + scrollX - f.x), Math.round(r.top + scrollY - f.y)];
     return dom && pinned(el) ? [Math.round(r.left - f.x), Math.round(r.top - f.y)] : f.last;
   }
+  const shapeKey = (a) => JSON.stringify(a.geometry);
+  const rangeRedacted = (r) => { const el = elementOf(r.commonAncestorContainer); return (el && !!redacted(el)) || safe(() => [...document.querySelectorAll(cfg.redact)].some((n) => r.intersectsNode(n)), false); };
   const hidden = (a) => { const f = follow.get(a.id); return !!(f && f.hidden); };
   function moved(a, [dx, dy]) {
+    if (a.tool === 'text') { const f = follow.get(a.id); return f && f.lines && !f.hidden ? { ...a, geometry: { ...linesBox(f.lines), lines: f.lines } } : a; }
     if (!dx && !dy) return a;
     const g = a.geometry;
     const geometry = a.tool === 'arrow' ? { x1: g.x1 + dx, y1: g.y1 + dy, x2: g.x2 + dx, y2: g.y2 + dy }
@@ -584,8 +690,10 @@
 
   function addAnnotation(tool, geometry, el) {
     const a = { id: uid(), tool, kind: 'bug', color: S.color, comment: '', url: currentUrl(), title: document.title, createdAt: now(), geometry, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, viewport: { width: innerWidth, height: innerHeight } };
+    if (tool === 'text') a.quote = safe(() => (rangeRedacted(el) ? { exact: '[redacted]', prefix: '', suffix: '' } : quoteOf(el)), { exact: trunc(el.toString(), 5000), prefix: '', suffix: '' });
     try { a.targets = targetsFor(a, el); } catch (e) { a.targets = { error: errText(e) }; }
-    safe(() => track(a, tool === 'element' ? el : followEl(a, geometry)));
+    if (tool === 'text') follow.set(a.id, { range: el, last: [0, 0] });
+    else safe(() => track(a, tool === 'element' ? el : followEl(a, geometry)));
     S.annotations.push(a);
     S.editing = { id: a.id, fresh: true };
     save(); render();
@@ -602,12 +710,21 @@
       return [{ k: 'line', pts: [[g.x1, g.y1], [g.x2, g.y2]] }, { k: 'head', pts: [[g.x2, g.y2], p(0.45), p(-0.45)] }];
     }
     if (tool === 'pen') return [{ k: 'line', pts: g.points }];
+    if (tool === 'text') return (g.lines || [[g.x, g.y, g.width, g.height]]).map(([x, y, w, hh]) => ({ k: 'hl', x, y, w, h: hh }));
     return [];
+  }
+  // A text highlight: a translucent fill with an underline, like a comment range in a document editor.
+  function hlSvg(p, color) {
+    const g = svgEl('g', {});
+    g.append(svgEl('rect', { x: p.x - 1, y: p.y, width: p.w + 2, height: p.h, rx: 2, fill: color, 'fill-opacity': 0.22 }),
+      svgEl('rect', { x: p.x - 1, y: p.y + p.h - 2, width: p.w + 2, height: 2, fill: color }));
+    return g;
   }
   function svgShapes(list, color) {
     const stroke = { stroke: color, 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
     return list.map((p) =>
-      p.k === 'rect' ? svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 4, fill: color, 'fill-opacity': 0.08, ...stroke, 'stroke-dasharray': p.dash ? '6 4' : 'none' })
+      p.k === 'hl' ? hlSvg(p, color)
+      : p.k === 'rect' ? svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 4, fill: color, 'fill-opacity': 0.08, ...stroke, 'stroke-dasharray': p.dash ? '6 4' : 'none' })
       : p.k === 'head' ? svgEl('polygon', { points: p.pts.join(' '), fill: color, ...stroke, 'stroke-width': 2 })
       : svgEl('polyline', { points: p.pts.join(' '), fill: 'none', ...stroke }));
   }
@@ -615,6 +732,11 @@
     ctx.strokeStyle = ctx.fillStyle = color; ctx.lineCap = ctx.lineJoin = 'round';
     for (const p of list) {
       ctx.beginPath();
+      if (p.k === 'hl') {
+        ctx.globalAlpha = 0.22; ctx.fillRect(p.x - 1, p.y, p.w + 2, p.h); ctx.globalAlpha = 1;
+        ctx.fillRect(p.x - 1, p.y + p.h - 2, p.w + 2, 2);
+        continue;
+      }
       if (p.k === 'rect') {
         ctx.roundRect(p.x, p.y, p.w, p.h, 4);
         ctx.globalAlpha = 0.08; ctx.fill(); ctx.globalAlpha = 1;
@@ -644,6 +766,7 @@
     send: [['path', { d: 'M22 2L11 13M22 2l-7 20-4-9-9-4z' }]],
     close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
     chat: [['path', { d: 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z' }]],
+    text: [['path', { d: 'M5 6h14M5 11h9M5 16h6' }], ['path', { d: 'M15 14l5 5M15 19l5-5', 'stroke-width': 0 }], ['rect', { x: 14, y: 14, width: 7, height: 6, rx: 1.5, 'fill-opacity': 0.25, fill: 'currentColor', stroke: 'none' }]],
   };
   function icon(k) {
     const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
@@ -655,7 +778,7 @@
     for (const cy of [3, 8, 13]) for (const cx of [2.5, 7.5]) s.append(svgEl('circle', { cx, cy, r: 1.4 }));
     return s;
   }
-  const TOOLS = [['browse', 'Browse (V)', 'v'], ['element', 'Pick element (E)', 'e'], ['box', 'Box (B)', 'b'], ['arrow', 'Arrow (A)', 'a'], ['pen', 'Draw (P)', 'p'], ['pin', 'Comment pin (N)', 'n']];
+  const TOOLS = [['browse', 'Browse (V)', 'v'], ['element', 'Pick element (E)', 'e'], ['box', 'Box (B)', 'b'], ['arrow', 'Arrow (A)', 'a'], ['pen', 'Draw (P)', 'p'], ['pin', 'Comment pin (N)', 'n'], ['text', 'Comment on text (T)', 't']];
   const DRAW_TOOLS = ['box', 'arrow', 'pen', 'pin'];
   const COLORS = ['#ef4444', '#f59e0b', '#3b82f6', '#22c55e'];
   const KINDS = [['bug', 'Bug'], ['change', 'Change'], ['question', 'Question']];
@@ -737,6 +860,9 @@ textarea:focus{border-color:#3b82f6}
 .lbl{font-size:11px;color:#9ca3af;margin:4px 0}
 .status{font-size:12px;margin-top:8px;color:#9ca3af;white-space:pre-wrap}
 .status.err{color:#f87171}.status.ok{color:#4ade80}
+.bubble{position:fixed;display:none;align-items:center;gap:6px;padding:6px 11px;font:600 12px/16px ${SANS};cursor:pointer;border-radius:8px;color:#e5e7eb}
+.bubble:hover{background:#1f2937}
+.bubble svg{width:15px;height:15px}
 .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);padding:8px 14px;pointer-events:none}
 `;
 
@@ -769,7 +895,9 @@ textarea:focus{border-color:#3b82f6}
     ui.capture = h('div', { class: 'capture' });
     ui.hover = h('div', { class: 'hover' }, h('span'));
     ui.chrome = h('div');
-    root.append(ui.capture, ui.layer, ui.hover, ui.chrome);
+    ui.bubble = h('button', { class: 'ui bubble', title: 'Comment on the selected text (T)', onclick: () => { if (bubbleRange) commentOn(bubbleRange); } }, icon('chat'), 'Comment');
+    ui.bubble.addEventListener('mousedown', (e) => e.preventDefault()); // keep the page's selection
+    root.append(ui.capture, ui.layer, ui.hover, ui.chrome, ui.bubble);
     // Keep our clicks and keys away from the page's own handlers.
     for (const t of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'keydown', 'keyup', 'keypress', 'input', 'focusin', 'focusout', 'wheel', 'touchstart'])
       host.addEventListener(t, (e) => e.stopPropagation(), t === 'wheel' || t === 'touchstart' ? { passive: true } : undefined);
@@ -850,6 +978,47 @@ textarea:focus{border-color:#3b82f6}
     addAnnotation('element', pageRect(el.getBoundingClientRect()), el);
   }, true);
 
+  // ----- text: select, then comment. With the text tool a selection becomes a mark as soon as it's made; with the
+  // browse tool a small Comment button appears beside it, as in a document editor.
+  const commentable = () => S.open && !S.busy && !S.editing && (S.tool === 'text' || S.tool === 'browse');
+  function pageSelection() {
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    const el = elementOf(r.commonAncestorContainer);
+    if (!el || !document.body || !document.body.contains(el) || !r.toString().trim()) return null;
+    return r.cloneRange();
+  }
+  function commentOn(r) {
+    hideBubble();
+    const lines = lineRects(r, scrollX, scrollY);
+    if (!lines.length) return;
+    safe(() => getSelection().removeAllRanges());
+    addAnnotation('text', { ...linesBox(lines), lines }, r);
+  }
+  let bubbleRange = null;
+  function hideBubble() { bubbleRange = null; if (ui.bubble) ui.bubble.style.display = 'none'; }
+  function afterSelect(e) {
+    if (!commentable() || isOurs(e)) return;
+    setTimeout(() => {
+      const r = commentable() && pageSelection();
+      if (!r) return hideBubble();
+      if (S.tool === 'text') return commentOn(r);
+      const rs = r.getClientRects(), last = rs[rs.length - 1];
+      if (!last) return hideBubble();
+      bubbleRange = r;
+      ui.bubble.style.display = 'flex';
+      const w = ui.bubble.offsetWidth, hh = ui.bubble.offsetHeight;
+      let top = last.bottom + 8;
+      if (top + hh > innerHeight - 8) top = Math.max(8, rs[0].top - hh - 8);
+      Object.assign(ui.bubble.style, { left: Math.max(8, Math.min(last.right - w / 2, innerWidth - w - 8)) + 'px', top: top + 'px' });
+    }, 0);
+  }
+  addEventListener('mouseup', afterSelect, true);
+  addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift') afterSelect(e); }, true);
+  document.addEventListener('selectionchange', () => { if (bubbleRange && !pageSelection()) hideBubble(); });
+  addEventListener('scroll', () => { if (bubbleRange) hideBubble(); }, { capture: true, passive: true });
+
   // ----- keyboard
   function parseHotkey(s) {
     const p = String(s).toLowerCase().split('+'); const key = p.pop();
@@ -880,7 +1049,10 @@ textarea:focus{border-color:#3b82f6}
     if (t) { e.preventDefault(); setTool(t[0]); }
   }, true);
 
-  function setTool(t) { S.tool = t; S.hover = null; ui.hover.style.display = 'none'; render(); }
+  function setTool(t) {
+    S.tool = t; S.hover = null; ui.hover.style.display = 'none'; hideBubble(); render();
+    if (t === 'text') { const r = pageSelection(); if (r) commentOn(r); } // text already selected: comment on it now
+  }
   function undo() { const a = S.annotations.filter((x) => x.url === currentUrl()).pop(); if (a) remove(a.id); }
   function remove(id) { follow.delete(id); S.annotations = S.annotations.filter((a) => a.id !== id); if (S.editing && S.editing.id === id) S.editing = null; save(); render(); }
   function closeEditor(cancel) {
@@ -911,16 +1083,16 @@ textarea:focus{border-color:#3b82f6}
     const here = currentUrl();
     S.annotations.forEach((a, i) => {
       if (a.url !== here) return;
-      const d = shift(a);
-      const g = svgEl('g', { transform: `translate(${d[0]} ${d[1]})` });
-      g.append(...svgShapes(prims(a.tool, a.geometry), a.color));
+      const m = moved(a, shift(a)), key = shapeKey(m);
+      const g = svgEl('g', {});
+      g.append(...svgShapes(prims(m.tool, m.geometry), a.color));
       svg.append(g);
-      const [x, y] = anchor(a);
-      const mk = h('div', { class: 'mk', style: { left: x + d[0] + 'px', top: y + d[1] + 'px', background: a.color }, title: a.comment || 'No comment', onclick: () => { S.editing = { id: a.id }; render(); } }, String(i + 1));
+      const [x, y] = anchor(m);
+      const mk = h('div', { class: 'mk', style: { left: x + 'px', top: y + 'px', background: a.color }, title: a.comment || 'No comment', onclick: () => { S.editing = { id: a.id }; render(); } }, String(i + 1));
       const off = hidden(a);
       if (off) { g.style.display = 'none'; mk.style.display = 'none'; }
       layer.append(mk);
-      ui.placed.push({ a, g, mk, d, off });
+      ui.placed.push({ a, g, mk, key, off });
     });
     ui.drawingG = svgEl('g', {});
     svg.append(ui.drawingG);
@@ -930,6 +1102,7 @@ textarea:focus{border-color:#3b82f6}
   }
 
   function targetLine(a) {
+    if (a.quote) return '“' + trunc(a.quote.exact.replace(/\s+/g, ' ').trim(), 120) + '”';
     const p = a.targets && a.targets.primary;
     if (!p) return '';
     const comp = componentName(p.framework);
@@ -975,13 +1148,13 @@ textarea:focus{border-color:#3b82f6}
     followFrame = requestAnimationFrame(() => {
       followFrame = 0;
       for (const p of ui.placed || []) {
-        const d = shift(p.a), off = hidden(p.a);
+        const m = moved(p.a, shift(p.a)), off = hidden(p.a), key = shapeKey(m);
         if (off !== p.off) { p.off = off; p.g.style.display = p.mk.style.display = off ? 'none' : ''; }
-        if (d[0] === p.d[0] && d[1] === p.d[1]) continue;
-        p.d = d;
-        p.g.setAttribute('transform', `translate(${d[0]} ${d[1]})`);
-        const [x, y] = anchor(p.a);
-        p.mk.style.left = x + d[0] + 'px'; p.mk.style.top = y + d[1] + 'px';
+        if (key === p.key) continue;
+        p.key = key;
+        p.g.replaceChildren(...svgShapes(prims(m.tool, m.geometry), p.a.color));
+        const [x, y] = anchor(m);
+        p.mk.style.left = x + 'px'; p.mk.style.top = y + 'px';
         if (p.ed && p.ed.isConnected) placeEditor(p.ed, p.a);
       }
     });
@@ -1191,7 +1364,7 @@ textarea:focus{border-color:#3b82f6}
       h('div', { class: 'body' },
         h('div', { class: 'lbl' }, 'Notes'), notes,
         h('div', { class: 'lbl', style: { marginTop: '12px' } }, 'Annotations'),
-        items.length ? items : h('div', { class: 'hint' }, 'Draw on the page with the toolbar: B box, A arrow, P pen, N pin, E pick an element.')),
+        items.length ? items : h('div', { class: 'hint' }, 'Draw on the page with the toolbar: B box, A arrow, P pen, N pin, E pick an element, T comment on text (or select text and press Comment).')),
       h('footer', {},
         h('div', { class: 'hint' }, 'Captured ' + countsLine(captureCounts(buf.errors, buf.console, buf.network))),
         h('div', { class: 'hint' }, 'To: ' + destinations().map(destLabel).join(', ')),
@@ -1418,7 +1591,9 @@ textarea:focus{border-color:#3b82f6}
     L.push('');
     if (r.notes) L.push(r.notes, '');
     for (const a of r.annotations) {
-      L.push(`## ${a.n}. ${a.kind[0].toUpperCase() + a.kind.slice(1)} (${a.tool})`, a.comment || '_no comment_');
+      L.push(`## ${a.n}. ${a.kind[0].toUpperCase() + a.kind.slice(1)} (${a.tool})`);
+      if (a.quote) L.push('> ' + trunc(a.quote.exact.replace(/\s+/g, ' ').trim(), 300));
+      L.push(a.comment || '_no comment_');
       const p = a.targets && a.targets.primary;
       if (p) {
         const fw = p.framework;
@@ -1681,7 +1856,7 @@ textarea:focus{border-color:#3b82f6}
     version: VERSION,
     init(opts) { configure(opts); if (ui.ready) render(); return api; },
     open() { mount(); S.open = true; render(); },
-    close() { S.open = false; S.editing = null; S.drawing = null; render(); },
+    close() { S.open = false; S.editing = null; S.drawing = null; hideBubble(); render(); },
     toggle() { S.open ? api.close() : api.open(); },
     report: () => buildReport(),
     clear() { S.annotations = []; S.notes = ''; save(); render(); },
