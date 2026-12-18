@@ -3,7 +3,7 @@ stages: [test, release]
 
 test:
   stage: test
-  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
   variables:
     npm_config_cache: "$CI_PROJECT_DIR/.npm"
   cache:
@@ -25,7 +25,7 @@ test:
 # Packages are immutable: a published version is never overwritten.
 release:
   stage: release
-  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
   needs: [test]
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
