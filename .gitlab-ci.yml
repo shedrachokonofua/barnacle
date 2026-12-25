@@ -3,6 +3,8 @@ stages: [test, release]
 
 test:
   stage: test
+  tags:
+    - build-stack-medium
   image: mcr.microsoft.com/playwright:v1.65.2-noble
   variables:
     npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -25,6 +27,8 @@ test:
 # Packages are immutable: a published version is never overwritten.
 release:
   stage: release
+  tags:
+    - build-stack-medium
   image: mcr.microsoft.com/playwright:v1.65.2-noble
   needs: [test]
   rules:
